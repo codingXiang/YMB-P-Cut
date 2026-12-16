@@ -265,7 +265,10 @@ def project_summary(project: Path) -> dict[str, Any]:
     if not product and isinstance(config, dict): product = str(config.get("product_id") or "")
     created_at = str(metadata.get("created_at") or "") if isinstance(metadata, dict) else ""
     if not created_at and project.exists():
-        created_at = datetime.fromtimestamp(project.stat().st_birthtime).astimezone().isoformat(timespec="seconds")
+        info = project.stat()
+        # st_birthtime exists on Windows and macOS. Linux only has mtime.
+        created = getattr(info, "st_birthtime", None) or info.st_mtime
+        created_at = datetime.fromtimestamp(created).astimezone().isoformat(timespec="seconds")
     state = workflow_state(project)
     return {"path": project, "name": project.name, "product": product or "未填寫",
             "created_at": created_at, "step": state["step"], "output_count": state["output_count"]}

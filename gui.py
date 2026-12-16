@@ -16,10 +16,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+import app_paths
+
+app_paths.prepare_process_environment()
+
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-APP_DIR = Path(__file__).resolve().parent
+APP_DIR = app_paths.app_dir()
 LAYOUTS = {"模糊背景＋完整畫面":"blur_fit", "中央裁切滿版":"center_crop"}
 SUBTITLE_MODES = {"下方字幕":"bottom", "上方字幕":"top", "不燒字幕":"off"}
 PRODUCT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")

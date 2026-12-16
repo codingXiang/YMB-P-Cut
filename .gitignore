@@ -2,6 +2,10 @@
 __pycache__/
 models/
 setup_check/
+user-data/
+dist/
+bin/*
+!bin/README.md
 products/
 *.pyc
 gui.log

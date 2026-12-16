@@ -1,4 +1,5 @@
 $ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $false
 Set-Location -LiteralPath $PSScriptRoot
 
 function Find-Python311 {
@@ -16,12 +17,11 @@ function Find-Python311 {
     return $null
 }
 
-if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-    throw "找不到 winget。請先從 Microsoft Store 安裝或更新『應用程式安裝程式』。"
-}
-
 $python = Find-Python311
 if (-not $python) {
+    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+        throw "找不到 Python 3.11，也找不到 winget。請改用免安裝版，或先安裝 Python 3.11（含 Tcl/Tk）。"
+    }
     Write-Host "正在安裝 Python 3.11（含 Tk 視窗元件）..."
     & winget.exe install --exact --id Python.Python.3.11 --accept-package-agreements --accept-source-agreements
     if ($LASTEXITCODE -ne 0) { throw "Python 3.11 安裝失敗。" }
@@ -29,21 +29,15 @@ if (-not $python) {
     if (-not $python) { throw "Python 已安裝但尚未找到。請重新開機後再執行安裝。" }
 }
 
-if (-not (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)) {
-    Write-Host "正在安裝含 ASS 字幕功能的 FFmpeg..."
-    & winget.exe install --exact --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE -ne 0) { throw "FFmpeg 安裝失敗。" }
-    $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
-    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    $env:Path = "$machinePath;$userPath"
-}
+Write-Host "正在把 FFmpeg 放到程式目錄的 bin，不依賴系統 PATH..."
+& (Join-Path $PSScriptRoot "packaging\fetch_ffmpeg.ps1") -Destination (Join-Path $PSScriptRoot "bin")
 
 Write-Host "正在建立本程式專用的 Python 環境；不會動到專案資料..."
 & $python -m venv --clear .venv
 if ($LASTEXITCODE -ne 0) { throw "無法建立 .venv。" }
 $venvPython = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 & $venvPython -m pip install --upgrade pip
-& $venvPython -m pip install -r requirements-windows.txt
+& $venvPython -m pip install -r requirements-windows.lock.txt
 if ($LASTEXITCODE -ne 0) { throw "Python 套件安裝失敗。" }
 
 New-Item -ItemType Directory -Force -Path models | Out-Null
@@ -53,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw "small 轉錄模型下載失敗。" }
 
 & $venvPython doctor.py
 if ($LASTEXITCODE -ne 0) {
-    throw "環境檢查未通過。若 FFmpeg 剛安裝完成，請重新開機後再執行一次安裝。"
+    throw "環境檢查未通過。請保留上方訊息；FFmpeg 應已在程式目錄的 bin，不需要另外安裝到系統。"
 }
 
 $desktop = [Environment]::GetFolderPath("Desktop")

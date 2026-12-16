@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Small, local-first batch video factory.
 
-The program never uploads media.  It shells out only to locally installed
-``whisper``, ``ffmpeg`` and ``ffprobe`` executables, without using a shell.
+The program never uploads media.  It shells out only to local executables,
+without using a shell.  FFmpeg and FFprobe are resolved from ``bin`` next to
+the application when the portable build ships them.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import app_paths
 import workflow_status
 import transcript_tools
 
@@ -148,9 +150,17 @@ def _load_sources(root: Path, require_media: bool = False) -> list[dict[str, Any
     return checked
 
 
+def _prefix_interpreter(command: list[str]) -> list[str]:
+    """Run the in-tree Whisper entry with this interpreter, not a relocated launcher."""
+    if command and Path(command[0]).name == "whisper_cli.py":
+        return [sys.executable, *command]
+    return command
+
+
 def init_product(root: Path) -> None:
     root = Path(root).expanduser().resolve()
-    forbidden = {Path("/").resolve(), Path.home().resolve(), Path(__file__).resolve().parent}
+    app = app_paths.app_dir()
+    forbidden = {Path("/").resolve(), Path.home().resolve(), app}
     if root.resolve() in forbidden:
         raise FactoryError(f"為避免檔案散落，這個位置不能作為產品資料夾：{root}")
     if root.exists() and any(root.iterdir()):
@@ -158,8 +168,8 @@ def init_product(root: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
     for directory in ("media", "transcripts", "brand", "brand/fonts", "plans", "renders"):
         (root / directory).mkdir(exist_ok=True)
-    bundled_font = Path(__file__).resolve().parent / "assets" / "fonts" / "NotoSansCJKtc-Regular.otf"
-    bundled_license = Path(__file__).resolve().parent / "assets" / "fonts" / "OFL.txt"
+    bundled_font = app / "assets" / "fonts" / "NotoSansCJKtc-Regular.otf"
+    bundled_license = app / "assets" / "fonts" / "OFL.txt"
     font_file = None
     font_family = None
     if bundled_font.is_file():
@@ -199,17 +209,22 @@ def init_product(root: Path) -> None:
 
 def _require_program(name: str) -> str:
     if name in {"whisper", "mlx_whisper"}:
-        app = Path(__file__).resolve().parent
-        candidates = ([app / ".venv" / "Scripts" / f"{name}.exe", app / ".venv" / "Scripts" / name]
-                      if sys.platform == "win32" else [app / ".venv" / "bin" / name])
-        local = next((path for path in candidates if path.is_file()), None)
+        local = app_paths.venv_script(name)
         if local is not None:
             return str(local)
+        # setuptools' whisper.exe stores an absolute Python path and crashes
+        # after the folder is moved. Prefer this interpreter instead.
+        cli = app_paths.app_dir() / "whisper_cli.py"
+        if name == "whisper" and cli.is_file():
+            return str(cli)
     if name in {"ffmpeg", "ffprobe"}:
-        for prefix in ("/opt/homebrew", "/usr/local"):
-            full = Path(prefix) / "opt/ffmpeg-full/bin" / name
-            if full.is_file():
-                return str(full)
+        found = app_paths.resolve_ffmpeg_tool(name)
+        if found:
+            return found
+        raise FactoryError(
+            f"找不到 {name}。免安裝版請確認資料夾內有 bin/{name}；"
+            "從原始碼執行時，請先完成安裝，或安裝含 ASS 字幕的 FFmpeg。"
+        )
     executable = shutil.which(name)
     if not executable:
         raise FactoryError(f"找不到本機指令 {name}。請先安裝並確認終端機可執行 `{name} --help`。")
@@ -333,9 +348,9 @@ def _whisper_transcript_segments(raw_segments: list[Any]) -> list[dict[str, Any]
 
 def transcription_model_download_required(model: str) -> bool:
     selected = str(model).strip()
-    app = Path(__file__).resolve().parent
+    models = app_paths.models_dir()
     if selected in {"small", "medium", "base"}:
-        return not (app / "models" / f"{selected}.pt").is_file()
+        return not (models / f"{selected}.pt").is_file()
     if selected == "large-v3-turbo-mlx":
         if sys.platform == "win32":
             return True
@@ -343,7 +358,7 @@ def transcription_model_download_required(model: str) -> bool:
         turbo_missing = not cache.is_dir() or not any(cache.glob("snapshots/*"))
         # The safety fallback can invoke small automatically, so its possible
         # download must be covered by the same pre-transcription confirmation.
-        small_missing = not (app / "models" / "small.pt").is_file()
+        small_missing = not (models / "small.pt").is_file()
         return turbo_missing or small_missing
     return True
 
@@ -464,11 +479,12 @@ def transcribe(root: Path, source_ids: list[str] | None = None, force: bool = Fa
                 else:
                     command = [
                         whisper, str(media), "--language", "Chinese", "--model", model_argument,
-                        "--model_dir", str(Path(__file__).resolve().parent / "models"), "--device", "cpu",
+                        "--model_dir", str(app_paths.models_dir()), "--device", "cpu",
                         "--fp16", "False", "--output_format", "json", "--word_timestamps", "True",
                         "--output_dir", temporary,
                     ]
                     if initial_prompt:command.extend(["--initial_prompt", initial_prompt])
+                command = _prefix_interpreter(command)
                 print(f"本機轉錄：{source['id']}")
                 result = subprocess.run(command, capture_output=True, text=True, env=child_environment)
                 if result.returncode != 0:
@@ -492,11 +508,12 @@ def transcribe(root: Path, source_ids: list[str] | None = None, force: bool = Fa
                         clip_timestamps = ",".join(str(value) for item in retranscribed for value in (item["start"], item["end"]))
                         fallback_command = [fallback, str(input_media), "--language", "Chinese", "--model",
                                             "small", "--model_dir",
-                                            str(Path(__file__).resolve().parent / "models"), "--device", "cpu", "--fp16", "False",
+                                            str(app_paths.models_dir()), "--device", "cpu", "--fp16", "False",
                                             "--output_format", "json", "--word_timestamps", "True", "--condition_on_previous_text", "False",
                                             "--hallucination_silence_threshold", "1.0", "--clip_timestamps", clip_timestamps,
                                             "--output_dir", temporary]
                         if initial_prompt:fallback_command.extend(["--initial_prompt", initial_prompt])
+                        fallback_command = _prefix_interpreter(fallback_command)
                         fallback_result = subprocess.run(fallback_command, capture_output=True, text=True, env=child_environment)
                         if fallback_result.returncode != 0:
                             raise FactoryError(f"small 重轉幻聽片段失敗：{(fallback_result.stderr or fallback_result.stdout)[-1200:]}")

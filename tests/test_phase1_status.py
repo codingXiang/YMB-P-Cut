@@ -144,7 +144,9 @@ class Phase1StatusTests(unittest.TestCase):
 
     def test_macos_notification_uses_osascript_without_shell(self):
         completed = mock.Mock(returncode=0)
-        with mock.patch.object(workflow_status.subprocess, "run", return_value=completed) as run:
+        with mock.patch.object(workflow_status.sys, "platform", "darwin"), mock.patch.object(
+            workflow_status.subprocess, "run", return_value=completed
+        ) as run:
             self.assertTrue(workflow_status.notify_macos("完成", "已產出 2 支"))
         command = run.call_args.args[0]
         self.assertEqual(command[0], "osascript")

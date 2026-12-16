@@ -43,7 +43,10 @@ class Phase22Tests(unittest.TestCase):
             self.assertEqual(workflow_status.format_time_ranges(workflow_status.approved_time_ranges(root)),"422 00:10–00:14")
 
     def test_mlx_lookup_prefers_project_venv(self):
-        self.assertEqual(Path(factory._require_program("mlx_whisper")).resolve(),(Path(factory.__file__).parent/".venv/bin/mlx_whisper").resolve())
+        expected = (Path(factory.__file__).resolve().parent / ".venv" / "bin" / "mlx_whisper").resolve()
+        if not expected.is_file():
+            self.skipTest("專案 .venv 的 mlx_whisper 只存在於 Mac 開發機")
+        self.assertEqual(Path(factory._require_program("mlx_whisper")).resolve(), expected)
 
     def test_hallucination_detection_and_mlx_safety_arguments(self):
         self.assertEqual(factory._hallucination_reason("ご視聴ありがとうございました"),"非中文輸出")

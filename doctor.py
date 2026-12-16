@@ -11,7 +11,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+import app_paths
+
+ROOT = app_paths.app_dir()
 
 
 def run_check() -> list[dict[str, object]]:
@@ -20,8 +22,13 @@ def run_check() -> list[dict[str, object]]:
     def record(name, ok, detail):
         results.append({"name": name, "ok": bool(ok), "detail": str(detail)})
 
-    record("Python 環境", Path(sys.prefix).resolve() == (ROOT / ".venv").resolve(),
-           f"{sys.version.split()[0]} / {sys.prefix}")
+    venv_prefix = (ROOT / ".venv").resolve()
+    bundled_python = app_paths.running_bundled_python()
+    python_ok = Path(sys.prefix).resolve() == venv_prefix or bundled_python
+    python_detail = f"{sys.version.split()[0]} / {sys.prefix}"
+    if bundled_python:
+        python_detail += "（免安裝）"
+    record("Python 環境", python_ok, python_detail)
     packages = ["openai-whisper", "opencc-python-reimplemented", "torch", "numpy", "numba", "tiktoken", "keyring"]
     if sys.platform == "darwin":
         packages.extend(["mlx", "mlx-whisper"])
@@ -48,7 +55,7 @@ def run_check() -> list[dict[str, object]]:
         if process.returncode:
             raise RuntimeError(process.stderr[-800:])
         expected_hash = process.stdout.strip().splitlines()[-1].split("/")[-2]
-        model = ROOT / f"models/{model_name}.pt"
+        model = app_paths.models_dir() / f"{model_name}.pt"
         digest = hashlib.sha256()
         with model.open("rb") as handle:
             for block in iter(lambda: handle.read(1024 * 1024), b""):
@@ -57,29 +64,35 @@ def run_check() -> list[dict[str, object]]:
     except (OSError, RuntimeError, IndexError, subprocess.SubprocessError) as exc:
         record("轉錄模型完整性", False, str(exc))
 
-    whisper_cli = (ROOT / ".venv/Scripts/whisper.exe" if sys.platform == "win32"
-                   else ROOT / ".venv/bin/whisper")
+    whisper_cli = app_paths.venv_script("whisper")
+    portable_cli = ROOT / "whisper_cli.py"
     try:
-        if sys.platform == "win32":
-            valid = whisper_cli.is_file()
+        if whisper_cli is not None and not (bundled_python or app_paths.portable_mode()):
+            if sys.platform == "win32":
+                valid = whisper_cli.is_file()
+            else:
+                first_line = whisper_cli.read_text(encoding="utf-8").splitlines()[0]
+                expected = str(ROOT / ".venv/bin/python")
+                # A moved venv can keep a stale executable shebang. Reinstallation repairs it.
+                valid = first_line.startswith("#!") and Path(first_line[2:]).is_file()
+                if first_line.startswith("#!") and ".venv/bin/python" in first_line:
+                    valid = valid and first_line[2:] == expected
+            detail = "有效" if valid else f"環境可能搬移過；請執行{installer}"
+        elif portable_cli.is_file():
+            valid = True
+            detail = "使用目前 Python 執行 whisper_cli.py，不依賴可搬移後會失效的 venv 啟動器"
         else:
-            first_line = whisper_cli.read_text().splitlines()[0]
-            expected = str(ROOT / ".venv/bin/python")
-            # A moved venv can keep a stale executable shebang. Reinstallation repairs it.
-            valid = first_line.startswith("#!") and Path(first_line[2:]).is_file()
-            if first_line.startswith("#!") and ".venv/bin/python" in first_line:
-                valid = valid and first_line[2:] == expected
-        record("轉錄啟動路徑", valid, "有效" if valid else f"環境可能搬移過；請執行{installer}")
+            valid = False
+            detail = f"找不到 whisper_cli.py；請執行{installer}"
+        record("轉錄啟動路徑", valid, detail)
     except (OSError, IndexError) as exc:
         record("轉錄啟動路徑", False, str(exc))
 
     for name in ("ffmpeg", "ffprobe"):
-        candidates = [Path(prefix) / "opt/ffmpeg-full/bin" / name
-                      for prefix in ("/opt/homebrew", "/usr/local")]
-        executable = next((str(p) for p in candidates if p.is_file()), shutil.which(name))
+        executable = app_paths.resolve_ffmpeg_tool(name)
         try:
             if not executable:
-                raise RuntimeError("請安裝 ffmpeg-full")
+                raise RuntimeError("找不到隨附或已安裝的 ffmpeg／ffprobe（需要含 ASS 字幕的版本）")
             args = [executable, "-hide_banner", "-filters"] if name == "ffmpeg" else [executable, "-version"]
             process = subprocess.run(args, capture_output=True, text=True, timeout=20)
             ok = process.returncode == 0
@@ -89,14 +102,14 @@ def run_check() -> list[dict[str, object]]:
         except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
             record(name, False, str(exc))
 
-    font = ROOT / "assets/fonts/NotoSansCJKtc-Regular.otf"
+    font = app_paths.app_dir() / "assets/fonts/NotoSansCJKtc-Regular.otf"
     try:
         with font.open("rb") as handle:
             valid = handle.read(4) == b"OTTO"
         record("繁體中文字體", valid, font.name)
     except OSError as exc:
         record("繁體中文字體", False, str(exc))
-    record("字體授權檔", (ROOT / "assets/fonts/OFL.txt").is_file(), "OFL.txt")
+    record("字體授權檔", (app_paths.app_dir() / "assets/fonts/OFL.txt").is_file(), "OFL.txt")
     try:
         import project_store
         data_root=project_store.projects_root()

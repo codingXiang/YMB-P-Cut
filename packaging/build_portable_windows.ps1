@@ -121,6 +121,12 @@ portable
 Settings and logs are stored in user-data next to this file.
 "@
 
+if ($Variant -eq "gpu") {
+    Write-Host "Checking CUDA architectures in the packaged Torch"
+    & $PythonExe -c "import device_policy, torch; archs=list(torch.cuda.get_arch_list()); missing=[name for name in device_policy.REQUIRED_CUDA_ARCHS if name not in archs]; assert str(torch.version.cuda or '').startswith('13.'), torch.version.cuda; assert not missing, (missing, archs, torch.__version__); print('cuda-arch-ok', torch.__version__, torch.version.cuda, ' '.join(archs))"
+    if ($LASTEXITCODE -ne 0) { throw "Packaged CUDA Torch does not include sm_120 and the other required architectures." }
+}
+
 & (Join-Path $PSScriptRoot "fetch_ffmpeg.ps1") -Destination (Join-Path $Output "bin") -Force
 
 Write-Host "Downloading the Whisper small checkpoint"

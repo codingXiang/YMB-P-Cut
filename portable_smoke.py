@@ -111,12 +111,18 @@ def check_runtime() -> None:
             _fail("GPU 版應包含 CUDA Torch")
         if torch.version.cuda is not None and not expect_cuda_build:
             _fail(f"CPU 版不應包含 CUDA：{torch.version.cuda}（{torch.__version__}）")
+        import device_policy
+        if expect_cuda_build:
+            archs = list(torch.cuda.get_arch_list())
+            missing = [name for name in device_policy.REQUIRED_CUDA_ARCHS if name not in archs]
+            if missing:
+                _fail(f"CUDA Torch 缺少架構 {missing}，實際為 {archs}（{torch.__version__}）")
+            print(f"cuda-arch-ok {' '.join(archs)}")
         try:
             gpu_present = bool(torch.cuda.is_available())
         except Exception as exc:
             gpu_present = False
             print(f"cuda-availability-failed {exc}")
-        import device_policy
         selected = device_policy.choice()
         print(f"device-smoke {selected.get('summary')}")
         if not gpu_present and selected.get("whisper_device") != "cpu":

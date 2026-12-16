@@ -102,6 +102,30 @@ def _thread_hook(args: threading.ExceptHookArgs) -> None:
     _handle(args.exc_type, args.exc_value, args.exc_traceback, "背景工作失敗")
 
 
+def gui_ready_path() -> Path:
+    """Flag written only after the window exists.
+
+    The ``.vbs`` launcher treats a later nonzero exit as a startup failure
+    when this file is missing. Closing or killing the window after it appeared
+    leaves the file in place, so that exit does not raise the startup dialog.
+    """
+    return log_path().parent / "gui.ready"
+
+
+def clear_gui_ready() -> None:
+    try:
+        gui_ready_path().unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def mark_gui_ready() -> None:
+    path = gui_ready_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("ready\n", encoding="utf-8")
+    _append(f"[{_timestamp()}] GUI_READY")
+
+
 def install_hooks() -> None:
     global _LOG_HANDLE
     app_paths.prepare_process_environment()
@@ -124,7 +148,9 @@ def install_hooks() -> None:
     )
     try:
         import device_policy
-        _append(f"[{_timestamp()}] {device_policy.summary()}")
+        # summary() logs once, after the probe returns. Capturing a timestamp
+        # before that call wrote a second device line with an earlier clock.
+        device_policy.summary()
     except Exception as exc:
         _append(f"[{_timestamp()}] 運算：CPU（啟動時偵測失敗：{exc}）")
 
@@ -156,6 +182,7 @@ def smoke() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     install_hooks()
+    clear_gui_ready()
     args = list(sys.argv[1:] if argv is None else argv)
     try:
         if "--smoke" in args:

@@ -20,6 +20,12 @@ import app_paths
 _CHOICE: dict[str, Any] | None = None
 _LOGGED = False
 _LISTENERS: list[Callable[[str], None]] = []
+# x86_64 SASS baked into the torch 2.14.1+cu130 wheel. cu126 stops at sm_90,
+# so a Blackwell GPU (sm_120) reports is_available() and then fails the first
+# kernel. There is no torch 2.14.1 cu128 wheel to keep Maxwell/Pascal/Volta.
+REQUIRED_CUDA_ARCHS = ("sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120")
+NVENC_PROBE_SIZE = "256x256"
+
 _DEVICE_MARKERS = (
     "cuda",
     "cublas",
@@ -90,7 +96,15 @@ def _summary(data: dict[str, Any]) -> str:
 
 
 def _nvenc_codec_args() -> list[str]:
-    return ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "20", "-b:v", "0"]
+    """VBR near the libx264 CRF 20 size of a 1080x1920 burn-in.
+
+    CQ 20 measured about 6.4 Mbps against libx264 at about 2.2 Mbps on the
+    same clips. CQ 28 with a 2.5 Mbps ceiling keeps the file in that range.
+    """
+    return [
+        "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr",
+        "-cq", "28", "-b:v", "0", "-maxrate", "2500k", "-bufsize", "5000k",
+    ]
 
 
 def video_codec_args() -> list[str]:
@@ -174,18 +188,27 @@ def _probe_torch(notes: list[str]) -> tuple[str, bool, str | None]:
     return "cuda", fp16, gpu_name
 
 
+def nvenc_probe_command(ffmpeg: str) -> list[str]:
+    """Encode a frame NVENC will accept.
+
+    64x64 and 144x144 are rejected with "Frame Dimension less than the
+    minimum supported value". 160x160 works; 256x256 leaves a margin.
+    """
+    return [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", f"color=c=black:s={NVENC_PROBE_SIZE}:r=30:d=0.2,format=yuv420p",
+        *_nvenc_codec_args(), "-frames:v", "2", "-f", "null", "-",
+    ]
+
+
 def _probe_nvenc(notes: list[str]) -> str:
     ffmpeg = app_paths.resolve_ffmpeg_tool("ffmpeg")
     if not ffmpeg:
         notes.append("找不到 FFmpeg，影片使用 CPU 編碼")
         return "libx264"
-    command = [
-        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "lavfi", "-i", "color=c=black:s=64x64:r=30:d=0.2",
-        *_nvenc_codec_args(), "-frames:v", "2", "-f", "null", "-",
-    ]
+    command = nvenc_probe_command(ffmpeg)
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
     except Exception as exc:
         notes.append(f"NVENC 測試沒有完成，影片使用 CPU 編碼：{exc}")
         return "libx264"
@@ -247,7 +270,7 @@ def choice() -> dict[str, Any]:
                 [sys.executable, script, "--probe"],
                 capture_output=True,
                 text=True,
-                timeout=45,
+                timeout=90,
             )
             parsed = _parse_probe_output(completed.stdout)
             if parsed is None:

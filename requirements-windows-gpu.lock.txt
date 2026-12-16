@@ -1,7 +1,10 @@
 # Optional NVIDIA build. Same pins as the CPU lock, except Torch comes from the
-# cu126 wheel (about 2.6 GB). Machines without a usable GPU still start: the app
-# probes CUDA in a child process and falls back to CPU.
---extra-index-url https://download.pytorch.org/whl/cu126
+# cu130 wheel (about 1.85 GiB). torch 2.14.1 has no cu128 wheel; cu126 stops at
+# sm_90 and cannot run Blackwell (sm_120). cu130 covers sm_75, sm_80, sm_86,
+# sm_90, sm_100, and sm_120, and needs an NVIDIA driver of 580 or newer.
+# Machines without a usable GPU still start: the app probes CUDA in a child
+# process and falls back to CPU.
+--extra-index-url https://download.pytorch.org/whl/cu130
 
 backports.tarfile==1.2.0
 anyio==4.15.1
@@ -34,7 +37,7 @@ requests==2.34.2
 scipy==1.17.1
 sympy==1.14.0
 tiktoken==0.14.0
-torch==2.14.1+cu126
+torch==2.14.1+cu130
 tqdm==4.70.1
 truststore==0.10.4
 typing_extensions==4.16.0

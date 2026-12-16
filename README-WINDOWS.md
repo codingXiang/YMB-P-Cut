@@ -21,10 +21,10 @@ Word 說明書仍在：[下載 YMB P-Cut Windows 版安裝與使用說明書（W
 
 - 資料夾裡自帶 Python 3.11（含 Tk）與 `python3xx._pth`，不讀取電腦上其他 Python
 - `bin` 裡自帶含 ASS 字幕的 FFmpeg／FFprobe
-- 預設 zip 的 Torch 固定為 CPU 版。另有一個 NVIDIA zip，內含 CUDA 版 Torch（cu126，安裝包約 2.6 GB）
+- 預設 zip 的 Torch 固定為 CPU 版。另有一個 NVIDIA zip，內含 CUDA 13.0 版 Torch（`2.14.1+cu130`，wheel 1,990,594,787 bytes，約 1.85 GiB）
 - 啟動時在子程序裡檢查 GPU：CPU 版 Torch 不會去載入 CUDA；CUDA 版必須先做完一次真實的小運算才會拿來轉錄。失敗、逾時或子程序崩潰都改回 CPU
-- 有通過短片測試的 NVENC 才用來壓影片，正式編碼失敗會改回 libx264
-- 選到的裝置寫在 `startup.log`，也顯示在視窗上方
+- 有通過 256×256 短片測試的 NVENC 才用來壓影片，正式編碼失敗會改回 libx264
+- 選到的裝置寫在 `startup.log` 一次，並顯示在視窗工具列下方的整行（視窗變窄時會換行）
 - Whisper 由目前這個 Python 執行 `whisper_cli.py`，不呼叫帶有絕對路徑的 `whisper.exe`
 - 設定在 `user-data\settings.json`，錯誤紀錄在 `user-data\logs\`
 - 啟動前先檢查 Tk，失敗會打開記事本；Python 例外會跳出錯誤視窗並寫入 `startup.log`
@@ -53,9 +53,28 @@ pwsh ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
 結果：
 
 - `dist/YMB-P-Cut-Portable/` 與 `dist/YMB-P-Cut-Portable-windows-x64.zip`：CPU 版，乾淨的 Windows runner 會啟動它並確認沒有 CUDA
-- 加上 `-Variant gpu` 得到 `YMB-P-Cut-Portable-windows-x64-gpu.zip`。同一個沒有顯示卡的 runner 會再跑一次，確認 CUDA 版 Torch 仍能啟動並自動改用 CPU
+- 加上 `-Variant gpu` 得到 `YMB-P-Cut-Portable-windows-x64-gpu.zip`。同一個沒有顯示卡的 runner 會再跑一次，確認 CUDA 版 Torch 仍能啟動並自動改用 CPU，並檢查 `torch.cuda.get_arch_list()` 含 `sm_120`
 
-不把 CUDA 放進預設 zip：那個 wheel 約 2.6 GB，多數沒有 NVIDIA 的電腦不需要下載，也少一次載入 CUDA 程式庫的機會。有顯示卡的電腦改拿 GPU zip，程式自己決定用不用。已在乾淨的 Windows runner 量到整包大小：CPU zip 1,165,935,321 bytes（約 1.09 GiB），GPU zip 4,175,934,033 bytes（約 3.89 GiB）。
+## NVIDIA 版選 cu130 的原因
+
+GPU zip 使用 `torch==2.14.1+cu130`（索引 `https://download.pytorch.org/whl/cu130`）。Windows 的這個 wheel 是 1,990,594,787 bytes。PyTorch 2.14.1 原始碼裡的 x86_64 架構表是：
+
+| 組建 | 這個 torch 版本有沒有 Windows wheel | 含有的架構 | Windows 驅動下限 |
+|---|---|---|---|
+| cu126 | 有，2,602,753,280 bytes | sm_50、sm_60、sm_70、sm_75、sm_80、sm_86、sm_90 | CUDA 12.6 Update 3 為 561.17 或更新 |
+| cu128 | 沒有。cu128 索引上的 2.14.1 不存在，最新 Windows 組建是 2.11.0 | 不適用 | CUDA 12.8 GA 為 570.65 或更新 |
+| cu130 | 有，1,990,594,787 bytes | sm_75、sm_80、sm_86、sm_90、sm_100、sm_120 | CUDA 13.x 為 580 或更新 |
+| cu132 | 有，架構與 cu130 相同 | sm_75 到 sm_120 | 比 CUDA 13.0 更高 |
+
+RTX 50 系列（含這次實測的 RTX 5070 Ti Laptop，compute capability 12.0 / sm_120）在 cu126 上會出現 `torch.cuda.is_available()` 為真，第一個真正的運算卻是 `no kernel image is available for execution on the device`。cu130 含有 sm_120，實機上 Whisper small 的 FP16 已能在這張卡跑完。
+
+cu128 驅動下限較低，也比較可能留住更舊的顯示卡，但 torch 2.14.1 沒有這個組建，所以不能用它同時保住舊卡和 Blackwell。cu132 沒有多覆蓋任何架構，驅動要求又更高。cu130 是這個 torch 版本裡能跑 sm_120、驅動要求又比較低的選擇。
+
+代價是 Maxwell（sm_50）、Pascal（GTX 10 系列，sm_60）和 Volta（sm_70）不在 cu130 裡。那些電腦請用 CPU zip。Turing（sm_75，例如 RTX 20）以後的卡，在驅動 580 或更新時可以使用 GPU zip。實測機的驅動 621.47 高於這個下限。驅動較舊時，程式的小運算測試會失敗並改回 CPU，視窗仍會開。
+
+NVENC 測試用 256×256、yuv420p。64×64 和 144×144 會被拒絕（`Frame Dimension less than the minimum supported value`），160×160 與 1920×1080 可以。正式編碼是 preset p5、VBR、CQ 28、`-b:v 0`、`-maxrate 2500k`、`-bufsize 5000k`。同一批約 20 秒的 1080×1920 燒錄字幕片段，CQ 20 的 NVENC 約 6.4 Mbps，libx264 CRF 20 約 2.2 Mbps；CQ 28 加上 2.5 Mbps 上限是為了讓檔案大小靠近 CPU 編碼。那次 CQ 20 的速度是 8.2 秒對 libx264 的 20.8 秒，SSIM 0.998、PSNR 50 dB。CI 沒有 NVIDIA GPU，畫質要在實機再確認。
+
+預設 zip 仍不附 CUDA。沒有 NVIDIA 的電腦不必下載這 1.85 GiB。CPU zip 在乾淨的 Windows runner 上是 1,165,938,343 bytes（約 1.09 GiB）。GPU zip 的位元組數以該次 Actions artifact 與建置紀錄的 `Portable zip` 為準；cu130 wheel 比 cu126 wheel 少約 0.57 GiB。
 
 ## 從原始碼安裝（僅供開發）
 
@@ -83,6 +102,6 @@ pwsh ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
 ## 常見問題
 
 - **程式沒有出現**：開 `user-data\logs\preflight.txt` 與 `startup.log`，或雙擊「診斷啟動.bat」。
-- **轉錄很慢**：Windows 版使用 CPU Whisper，速度取決於處理器。
+- **轉錄很慢**：CPU zip 使用 CPU Whisper。NVIDIA zip 在驅動 580 或更新、且顯示卡是 Turing 以後（含 RTX 50 的 sm_120）時會用 CUDA；視窗工具列下方會寫目前的裝置。
 - **Windows SmartScreen**：此版本沒有程式碼簽章。請只從公司核准的倉庫或 Actions artifact 取得。
 - **FFmpeg 授權**：隨附的是 GPL essentials 組建，見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

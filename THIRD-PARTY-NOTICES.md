@@ -20,7 +20,7 @@
 
 ## PyTorch、OpenAI Whisper、OpenCC、Numba
 
-依各自的授權安裝進隨附的 Python。CPU zip 使用 `requirements-windows.lock.txt` 的 **CPU** 版 Torch（`2.14.1+cpu`，wheel 約 124 MB）。NVIDIA zip 使用 `requirements-windows-gpu.lock.txt` 的 `2.14.1+cu126`（wheel 約 2.6 GB）。CUDA 版在沒有可用 GPU 時會改回 CPU，不應讓視窗直接結束。
+依各自的授權安裝進隨附的 Python。CPU zip 使用 `requirements-windows.lock.txt` 的 **CPU** 版 Torch（`2.14.1+cpu`，wheel 約 124 MB）。NVIDIA zip 使用 `requirements-windows-gpu.lock.txt` 的 `2.14.1+cu130`（Windows wheel 1,990,594,787 bytes）。這個組建含 sm_75 到 sm_120，需要 NVIDIA 驅動 580 或更新；沒有可用 GPU 時會改回 CPU，不應讓視窗直接結束。
 
 Whisper `small` 模型權重會在建置時下載到 `models\small.pt`，只供本機轉錄，不會在建置或執行時上傳影片。
 
@@ -32,5 +32,5 @@ Whisper `small` 模型權重會在建置時下載到 `models\small.pt`，只供�
 
 - **程式碼簽章與 SmartScreen**：目前沒有憑證，無法簽章。從瀏覽器下載的 zip 可能被 SmartScreen 或防毒軟體攔截。
 - **FFmpeg GPL**：見上文。若不能接受 GPL 元件，需要改接別的、含 libass 的 FFmpeg 組建或自行編譯。
-- **GPU 轉錄**：Windows 版目前只用 CPU。
+- **舊顯示卡**：GPU zip 不含 Maxwell、Pascal、Volta。那些電腦用 CPU zip。
 - **自動發 GitHub Release**：工作流程會上傳 Actions artifact，不會自動建立 Release。

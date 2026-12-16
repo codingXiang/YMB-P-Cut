@@ -40,11 +40,17 @@ If exitCode <> 0 Then
   WScript.Quit exitCode
 End If
 
+readyFlag = logDir & "\gui.ready"
+If fso.FileExists(readyFlag) Then fso.DeleteFile readyFlag, True
 exitCode = shell.Run("""" & pythonw & """ """ & root & "\windows_launcher.py""", 0, True)
+' pythonw exits nonzero when the window is killed after a normal start.
+' Only a missing ready flag means the window never came up.
 If exitCode <> 0 Then
-  MsgBox "YMB P-Cut stopped during startup." & vbCrLf & "Log: user-data\logs\startup.log", vbCritical, "YMB P-Cut"
-  If fso.FileExists(logDir & "\startup.log") Then
-    shell.Run "notepad """ & logDir & "\startup.log""", 1, False
+  If Not fso.FileExists(readyFlag) Then
+    MsgBox "YMB P-Cut stopped during startup." & vbCrLf & "Log: user-data\logs\startup.log", vbCritical, "YMB P-Cut"
+    If fso.FileExists(logDir & "\startup.log") Then
+      shell.Run "notepad """ & logDir & "\startup.log""", 1, False
+    End If
   End If
 End If
 WScript.Quit exitCode

@@ -41,6 +41,7 @@ Word 說明書仍在：[下載 YMB P-Cut Windows 版安裝與使用說明書（W
 - `windows-latest` 會執行 `packaging/build_portable_windows.ps1`。
 - 建置完成後，把資料夾複製到 `C:\ymb-portable-smoke`，PATH 只留 `System32`，再跑渲染煙霧測試與視窗啟動測試。
 - 只有推上 `v*` tag 才建立 GitHub Release。pull request、`windows-pc` 的 push，以及手動執行都只留下 Actions artifact，保留 14 天。
+- `v*` tag 若和剛才推上 `windows-pc` 的是同一個 commit，就下載那次已經建好的 zip 來發 Release，不再把 CPU 和 GPU 各建一次。那次建置還在跑就先等它；沒有那次建置或它失敗了，tag 這次才自己建。
 - NVIDIA zip 若達到 2 GiB，會分成 1.9 GB 的 `.001`、`.002`……，並附上 `Download-GPU-YMB-P-Cut.bat`（下載並組合 GPU 版）與 SHA256。已經自己下載分段的人用 `rejoin-gpu-zip.bat`（`copy /b`）。
 
 在已安裝 Python 3.11（含 Tk）的 Windows 上也可以自己建：

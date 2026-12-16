@@ -149,6 +149,10 @@ def main() -> int:
     bin_dir = (app_paths.app_dir() / "bin").resolve()
     if ffmpeg.parent != bin_dir or ffprobe.parent != bin_dir:
         _fail(f"工具沒有從 bin 載入：ffmpeg={ffmpeg} ffprobe={ffprobe}")
+    readme = app_paths.app_dir() / "README.html"
+    if not readme.is_file():
+        _fail("免安裝資料夾根目錄沒有 README.html")
+    print(f"readme-ok {readme.name}")
     print(f"tools-smoke-ok ffmpeg={ffmpeg}")
     render_sample(str(ffmpeg), str(ffprobe))
     check_runtime()

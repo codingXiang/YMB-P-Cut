@@ -251,7 +251,7 @@ def _notes(
 
 1. 在這個頁面只下載 `{DOWNLOAD_BAT_NAME}`（{DOWNLOAD_BAT_LABEL}）。
 2. 把它放到一個空的資料夾。
-3. 雙擊它。它會下載下面的分段、檢查 SHA256、組成 `{GPU_ZIP_NAME}`。
+3. 雙擊它。它會把分段下載到這個 bat 旁邊、檢查 SHA256，再組成 `{GPU_ZIP_NAME}`。
 4. 對那個 zip 按右鍵，選「解壓縮全部」。不要在壓縮檔預覽裡直接執行。
 5. 雙擊「啟動 YMB P-Cut.vbs」。
 
@@ -275,6 +275,8 @@ SHA256 是 `{gpu_digest}`。
     return f"""# {heading}
 
 這是給同事用的免安裝版。不需要另外安裝 Python 或 FFmpeg。
+
+同一頁可以先下載 `README.html`（安裝說明）。解壓縮後它在程式資料夾裡，和「啟動 YMB P-Cut.vbs」放在一起。CPU 版資料夾是 `YMB-P-Cut-Portable`，GPU 版資料夾是 `YMB-P-Cut-Portable-GPU`。
 
 這個頁面：{page}
 
@@ -309,6 +311,10 @@ def prepare_release_dir(
         if path.name not in {cpu.name, gpu.name}:
             lines.append(_checksum_line(sha256_file(path), path.name))
     (out_dir / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    readme = scripts / "README.html"
+    if not readme.is_file():
+        raise FileNotFoundError(f"install guide missing: {readme}")
+    shutil.copyfile(readme, out_dir / "README.html")
     if gpu_split or cpu_split:
         for name in ("rejoin-gpu-zip.bat", "rejoin-gpu-zip.ps1"):
             shutil.copyfile(scripts / name, out_dir / name)

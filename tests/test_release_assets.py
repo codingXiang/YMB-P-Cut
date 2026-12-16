@@ -51,6 +51,20 @@ class ReleaseAssetTests(unittest.TestCase):
             self.assertIn("Download-GPU-YMB-P-Cut.bat", notes)
             self.assertIn("下載並組合 GPU 版", notes)
             self.assertIn("啟動 YMB P-Cut.vbs", notes)
+            guide = (ROOT / "packaging" / "README.html").read_text(encoding="utf-8")
+            self.assertIn(
+                "https://github.com/codingXiang/YMB-P-Cut/releases/latest/download/YMB-P-Cut-Portable-windows-x64.zip",
+                guide,
+            )
+            self.assertIn(
+                "https://github.com/codingXiang/YMB-P-Cut/releases/latest/download/Download-GPU-YMB-P-Cut.bat",
+                guide,
+            )
+            self.assertIn("仍要執行", guide)
+            self.assertNotIn("再解壓一次", guide)
+            self.assertIn("README.html", result["files"])
+            self.assertIn("README.html", notes)
+            self.assertIn("YMB-P-Cut-Portable-GPU", notes)
             bat = (out / "Download-GPU-YMB-P-Cut.bat").read_bytes()
             bat.decode("ascii")
             text = bat.decode("ascii")
@@ -90,6 +104,9 @@ class ReleaseAssetTests(unittest.TestCase):
         self.assertEqual(text.count("github.event_name != 'pull_request'"), 3)
         self.assertIn("Download-GPU-YMB-P-Cut.bat", release)
         self.assertEqual(text.count("cscript.exe //nologo"), 2)
+        self.assertEqual(text.count("assert_readme_zip.ps1"), 2)
+        self.assertIn("-Folder YMB-P-Cut-Portable-GPU", text)
+        self.assertIn("-Folder YMB-P-Cut-Portable", text)
         self.assertIn("YMB_PCUT_VBS_CHECK", text)
         self.assertFalse((ROOT / "packaging" / "publish_ghcr.sh").exists())
         for name in ("免安裝版說明.md", "README-WINDOWS.md", "README.md"):

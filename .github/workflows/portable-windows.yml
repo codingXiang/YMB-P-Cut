@@ -81,6 +81,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          ./packaging/assert_readme_zip.ps1 -Zip dist\YMB-P-Cut-Portable-windows-x64.zip -Folder YMB-P-Cut-Portable
           $destination = "C:\ymb-portable-smoke"
           if (Test-Path $destination) { Remove-Item -Recurse -Force $destination }
           Copy-Item -Recurse dist\YMB-P-Cut-Portable $destination
@@ -129,6 +130,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          ./packaging/assert_readme_zip.ps1 -Zip dist\YMB-P-Cut-Portable-windows-x64-gpu.zip -Folder YMB-P-Cut-Portable-GPU
           $destination = "C:\ymb-portable-smoke-gpu"
           if (Test-Path $destination) { Remove-Item -Recurse -Force $destination }
           Copy-Item -Recurse dist\YMB-P-Cut-Portable-GPU $destination
@@ -271,4 +273,6 @@ jobs:
               raise SystemExit(
                   "Chinese asset name was not preserved: " + ", ".join(names)
               )
+          if "README.html" not in names:
+              raise SystemExit("README.html was not uploaded: " + ", ".join(names))
           PY

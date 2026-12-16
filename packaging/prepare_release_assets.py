@@ -16,7 +16,10 @@ from pathlib import Path
 ASSET_LIMIT = 2 * 1024 * 1024 * 1024
 PART_SIZE = 1_900_000_000
 GPU_ZIP_NAME = "YMB-P-Cut-Portable-windows-x64-gpu.zip"
-DOWNLOAD_BAT_NAME = "下載並組合GPU版.bat"
+# GitHub's release upload drops non-ASCII characters from asset names, so the
+# file users click is ASCII. The release notes give it a Chinese label.
+DOWNLOAD_BAT_NAME = "Download-GPU-YMB-P-Cut.bat"
+DOWNLOAD_BAT_LABEL = "下載並組合 GPU 版"
 DEFAULT_REPO = "codingXiang/YMB-P-Cut"
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -246,7 +249,7 @@ def _notes(
 
 這個檔案比 GitHub 單檔上限大，所以分成幾段。你不用自己一段一段下載。
 
-1. 在這個頁面只下載 `{DOWNLOAD_BAT_NAME}`。
+1. 在這個頁面只下載 `{DOWNLOAD_BAT_NAME}`（{DOWNLOAD_BAT_LABEL}）。
 2. 把它放到一個空的資料夾。
 3. 雙擊它。它會下載下面的分段、檢查 SHA256、組成 `{GPU_ZIP_NAME}`。
 4. 對那個 zip 按右鍵，選「解壓縮全部」。不要在壓縮檔預覽裡直接執行。

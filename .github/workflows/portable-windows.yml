@@ -205,7 +205,7 @@ jobs:
           print("release assets:")
           for name in names:
               print(name)
-          expected = "下載並組合GPU版.bat"
+          expected = "Download-GPU-YMB-P-Cut.bat"
           if (Path("release") / expected).is_file() and expected not in names:
               raise SystemExit(
                   "Chinese asset name was not preserved: " + ", ".join(names)

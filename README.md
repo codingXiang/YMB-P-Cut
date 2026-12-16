@@ -66,7 +66,7 @@ pwsh ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
 
 產物是 `dist/YMB-P-Cut-Portable/` 與 `dist/YMB-P-Cut-Portable-windows-x64.zip`（CPU 版）。`-Variant gpu` 另產 NVIDIA 版 zip（Torch `2.14.1+cu130`，含 sm_120）。工作流程會在沒有顯示卡的 Windows runner 上分別啟動兩種 zip：CPU 版確認沒有 CUDA，GPU 版確認偵測失敗時改回 CPU，並檢查架構清單含 sm_120。選到的裝置顯示在視窗工具列下方，並寫入 `startup.log`。
 
-下載：推上 `v*` tag 後，同事到 GitHub Release 取得。CPU 版直接下載 zip；NVIDIA 版下載 `下載並組合GPU版.bat` 後雙擊。這個版本沒有程式碼簽章，SmartScreen 可能警告；FFmpeg 為 GPL essentials 建置，見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+下載：推上 `v*` tag 後，同事到 GitHub Release 取得。CPU 版直接下載 zip；NVIDIA 版下載 `Download-GPU-YMB-P-Cut.bat`（下載並組合 GPU 版）後雙擊。這個版本沒有程式碼簽章，SmartScreen 可能警告；FFmpeg 為 GPL essentials 建置，見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ## Google Sheets、平台格式與聲音
 

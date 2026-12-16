@@ -163,7 +163,11 @@ $Zip = Join-Path (Split-Path -Parent $Output) $ZipLeaf
 if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force }
 $parent = Split-Path -Parent $Output
 $leaf = Split-Path -Leaf $Output
-& tar -a -cf $Zip -C $parent $leaf
-if ($LASTEXITCODE -ne 0) { throw "Failed to zip the portable folder" }
+# Windows tar treats "D:" as a remote host unless --force-local is set.
+$tarLog = & tar.exe --force-local -a -cf $Zip -C $parent $leaf 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $Zip)) {
+    throw "Failed to zip the portable folder (exit $LASTEXITCODE): $tarLog"
+}
+$zipSize = (Get-Item -LiteralPath $Zip).Length
 Write-Host "Portable folder: $Output"
-Write-Host "Portable zip: $Zip"
+Write-Host ("Portable zip: {0} ({1:N0} bytes)" -f $Zip, $zipSize)

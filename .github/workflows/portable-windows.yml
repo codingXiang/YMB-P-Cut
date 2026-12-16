@@ -107,53 +107,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  publish-packages:
-    name: Publish to GitHub Packages
-    needs: [portable-windows, portable-windows-gpu]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/windows-pc' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    permissions:
-      contents: read
-      packages: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-      - name: Install ORAS
-        run: |
-          set -euo pipefail
-          version=1.2.3
-          curl -fsSL -o oras.tgz "https://github.com/oras-project/oras/releases/download/v${version}/oras_${version}_linux_amd64.tar.gz"
-          tar -xzf oras.tgz oras
-          sudo mv oras /usr/local/bin/oras
-          oras version
-      - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Push CPU and GPU zips
-        env:
-          GH_SHA: ${{ github.sha }}
-          GH_REF: ${{ github.ref }}
-          GH_REF_NAME: ${{ github.ref_name }}
-          GH_REPO: ${{ github.repository }}
-        run: bash packaging/publish_ghcr.sh
-      - name: Link package visibility to the repository
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          for name in ymb-p-cut-portable-cpu ymb-p-cut-portable-gpu; do
-            echo "Visibility for ${name}:"
-            gh api --method PATCH "/user/packages/container/${name}" -f visibility=public || true
-          done
-
   github-release:
     name: GitHub Release
     needs: [portable-windows, portable-windows-gpu]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/windows-pc' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     timeout-minutes: 180
     permissions:
@@ -161,57 +118,19 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: true
       - uses: actions/download-artifact@v4
         with:
           path: dist
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Choose the release tag
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          # A push to windows-pc refreshes the rolling prerelease.
-          # v0.0.0-test does that too, once, so the rolling page can be checked
-          # before this workflow is on windows-pc. Remove that name after the check.
-          if ($env:GITHUB_REF -eq "refs/heads/windows-pc") {
-            $tag = "windows-pc-latest"
-            $title = "最新測試版 (windows-pc)"
-            $pre = "true"
-            $move = "true"
-            $extra = "false"
-          } elseif ($env:GITHUB_REF_NAME -eq "v0.0.0-test") {
-            $tag = $env:GITHUB_REF_NAME
-            $title = "YMB P-Cut $tag"
-            $pre = "false"
-            $move = "false"
-            $extra = "true"
-          } else {
-            $tag = $env:GITHUB_REF_NAME
-            $title = "YMB P-Cut $tag"
-            $pre = "false"
-            $move = "false"
-            $extra = "false"
-          }
-          @(
-            "RELEASE_TAG=$tag",
-            "RELEASE_TITLE=$title",
-            "RELEASE_PRERELEASE=$pre",
-            "RELEASE_MOVE_TAG=$move",
-            "RELEASE_EXTRA_ROLLING=$extra"
-          ) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8NoBOM
       - name: Stage release assets and checksums
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $cpu = "dist\YMB-P-Cut-Portable-windows-x64\YMB-P-Cut-Portable-windows-x64.zip"
           $gpu = "dist\YMB-P-Cut-Portable-windows-x64-gpu\YMB-P-Cut-Portable-windows-x64-gpu.zip"
-          python packaging/prepare_release_assets.py --cpu $cpu --gpu $gpu --out release --version $env:RELEASE_TAG
-          if ($env:RELEASE_EXTRA_ROLLING -eq "true") {
-            python packaging/prepare_release_assets.py --cpu $cpu --gpu $gpu --out release-rolling --version windows-pc-latest
-          }
+          python packaging/prepare_release_assets.py --cpu $cpu --gpu $gpu --out release --version $env:GITHUB_REF_NAME
       - name: Prove the rejoined GPU zip matches its SHA256
         shell: pwsh
         run: |
@@ -252,23 +171,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = "Stop"
-          function Publish-One([string]$Tag, [string]$Title, [string]$Pre, [string]$Move, [string]$Dir) {
-            if ($Move -eq "true") {
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git config user.name "github-actions[bot]"
-              git push origin "HEAD:refs/tags/$Tag" --force
-              if ($LASTEXITCODE -ne 0) { throw "Could not move tag $Tag" }
-            }
-            gh release delete $Tag --yes --cleanup-tag=false
-            if ($LASTEXITCODE -ne 0) { Write-Host "No previous release for $Tag" }
-            $files = @(Get-ChildItem -File $Dir | ForEach-Object { $_.FullName })
-            $ghArgs = @("release", "create", $Tag, "--title", $Title, "--notes-file", (Join-Path $Dir "RELEASE-NOTES.md"), "--target", $env:GITHUB_SHA)
-            if ($Pre -eq "true") { $ghArgs += "--prerelease" }
-            $ghArgs += $files
-            gh @ghArgs
-            if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $Tag" }
-          }
-          Publish-One $env:RELEASE_TAG $env:RELEASE_TITLE $env:RELEASE_PRERELEASE $env:RELEASE_MOVE_TAG "release"
-          if ($env:RELEASE_EXTRA_ROLLING -eq "true") {
-            Publish-One "windows-pc-latest" "最新測試版 (windows-pc)" "true" "true" "release-rolling"
-          }
+          $tag = $env:GITHUB_REF_NAME
+          gh release delete $tag --yes --cleanup-tag=false
+          if ($LASTEXITCODE -ne 0) { Write-Host "No previous release for $tag" }
+          $files = @(Get-ChildItem -File release | ForEach-Object { $_.FullName })
+          gh release create $tag --title "YMB P-Cut $tag" --notes-file "release\RELEASE-NOTES.md" --target $env:GITHUB_SHA @files
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $tag" }

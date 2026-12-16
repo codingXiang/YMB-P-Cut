@@ -17,8 +17,6 @@ ASSET_LIMIT = 2 * 1024 * 1024 * 1024
 PART_SIZE = 1_900_000_000
 GPU_ZIP_NAME = "YMB-P-Cut-Portable-windows-x64-gpu.zip"
 DOWNLOAD_BAT_NAME = "下載並組合GPU版.bat"
-ROLLING_TAG = "windows-pc-latest"
-ROLLING_TITLE = "最新測試版 (windows-pc)"
 DEFAULT_REPO = "codingXiang/YMB-P-Cut"
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -241,10 +239,7 @@ def _notes(
 ) -> str:
     version_text = version or "這次版本"
     page = release_page_url(repo, version_text)
-    if version_text == ROLLING_TAG:
-        heading = ROLLING_TITLE
-    else:
-        heading = f"YMB P-Cut {version_text}"
+    heading = f"YMB P-Cut {version_text}"
     if gpu_split:
         listed = "\n".join(f"- `{name}`" for name in part_names)
         gpu_section = f"""## NVIDIA 版（有 NVIDIA 顯示卡）
@@ -330,22 +325,6 @@ def prepare_release_dir(
     }
 
 
-def export_parts(source: Path, out_dir: Path, *, part_size: int = PART_SIZE, scripts_dir: Path | None = None) -> list[Path]:
-    """Split one zip for a registry that rejected the single layer."""
-    scripts = scripts_dir or SCRIPTS
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
-    digest = sha256_file(source)
-    parts = split_file(source, out_dir, part_size)
-    lines = [_checksum_line(digest, source.name)]
-    lines.extend(_checksum_line(sha256_file(part), part.name) for part in parts)
-    (out_dir / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    for name in ("rejoin-gpu-zip.bat", "rejoin-gpu-zip.ps1"):
-        shutil.copyfile(scripts / name, out_dir / name)
-    return parts
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cpu", type=Path)
@@ -355,13 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument("--asset-limit", type=int, default=ASSET_LIMIT)
     parser.add_argument("--part-size", type=int, default=PART_SIZE)
-    parser.add_argument("--export-parts", type=Path)
     args = parser.parse_args(argv)
-    if args.export_parts:
-        if args.out is None:
-            parser.error("--export-parts requires --out")
-        export_parts(args.export_parts, args.out, part_size=args.part_size)
-        return 0
     if args.cpu is None or args.gpu is None or args.out is None:
         parser.error("--cpu, --gpu, and --out are required")
     result = prepare_release_dir(

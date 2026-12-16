@@ -68,64 +68,24 @@ class ReleaseAssetTests(unittest.TestCase):
         self.assertIn("CopyTo", ps1)
         self.assertIn("SHA256SUMS.txt", ps1)
 
-    def test_workflow_publishes_only_branch_and_tag_pushes(self) -> None:
+    def test_only_version_tags_publish_a_release(self) -> None:
         text = (ROOT / ".github" / "workflows" / "portable-windows.yml").read_text(encoding="utf-8")
         self.assertEqual(text.count("actions/upload-artifact@v4"), 2)
-        publish = text.split("publish-packages:", 1)[1].split("github-release:", 1)[0]
+        self.assertNotIn("packages:", text)
+        self.assertNotIn("ghcr", text.casefold())
+        self.assertNotIn("oras", text.casefold())
+        self.assertNotIn("windows-pc-latest", text)
+        self.assertEqual(text.count("contents: write"), 1)
         release = text.split("github-release:", 1)[1]
-        self.assertIn("packages: write", publish)
-        self.assertNotIn("contents: write", publish)
-        self.assertIn("github.event_name == 'push'", publish)
-        self.assertIn("refs/heads/windows-pc", publish)
-        self.assertNotIn("pull_request", publish)
         self.assertIn("contents: write", release)
-        self.assertNotIn("packages:", release)
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", release)
         self.assertIn("rejoin-gpu-zip.bat", release)
-        self.assertIn("windows-pc-latest", release)
-        self.assertIn("--prerelease", release)
-        self.assertNotIn("if ($tag -match '-')", release)
-        script = (ROOT / "packaging" / "publish_ghcr.sh").read_text(encoding="utf-8")
-        self.assertIn("Refusing to publish", script)
-        user_doc = (ROOT / "免安裝版說明.md").read_text(encoding="utf-8")
-        self.assertNotIn("oras", user_doc.casefold())
-        maintainer = (ROOT / "README-WINDOWS.md").read_text(encoding="utf-8")
-        self.assertIn("維護人員", maintainer)
-        self.assertIn("oras pull", maintainer)
-
-    def test_publish_tags_skip_latest_for_prerelease(self) -> None:
-        import os
-        import subprocess
-        script = ROOT / "packaging" / "publish_ghcr.sh"
-        cases = {
-            ("refs/tags/v0.0.0-test", "v0.0.0-test"): "abcdef1,v0.0.0-test",
-            ("refs/tags/v1.2.3", "v1.2.3"): "abcdef1,v1.2.3,latest",
-            ("refs/heads/windows-pc", "windows-pc"): "abcdef1,windows-pc,latest",
-        }
-        for (ref, name), expected in cases.items():
-            env = os.environ.copy()
-            env.update({
-                "GH_SHA": "abcdef1234567890",
-                "GH_REF": ref,
-                "GH_REF_NAME": name,
-                "GH_REPO": "codingXiang/YMB-P-Cut",
-            })
-            result = subprocess.run(
-                ["bash", str(script), "--print-tags"], capture_output=True, text=True, env=env, check=False,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.strip(), expected)
-        env = os.environ.copy()
-        env.update({
-            "GH_SHA": "abcdef1234567890",
-            "GH_REF": "refs/pull/1/merge",
-            "GH_REF_NAME": "1",
-            "GH_REPO": "codingXiang/YMB-P-Cut",
-        })
-        refused = subprocess.run(
-            ["bash", str(script), "--print-tags"], capture_output=True, text=True, env=env, check=False,
-        )
-        self.assertNotEqual(refused.returncode, 0)
-        self.assertIn("Refusing to publish", refused.stderr)
+        self.assertFalse((ROOT / "packaging" / "publish_ghcr.sh").exists())
+        for name in ("免安裝版說明.md", "README-WINDOWS.md", "README.md"):
+            doc = (ROOT / name).read_text(encoding="utf-8")
+            self.assertNotIn("oras", doc.casefold(), name)
+            self.assertNotIn("ghcr", doc.casefold(), name)
+            self.assertNotIn("windows-pc-latest", doc, name)
 
 
 if __name__ == "__main__":

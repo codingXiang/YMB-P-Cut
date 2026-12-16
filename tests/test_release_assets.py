@@ -45,9 +45,21 @@ class ReleaseAssetTests(unittest.TestCase):
             sums = (out / "SHA256SUMS.txt").read_text(encoding="utf-8")
             self.assertIn(f"{sha256_file(gpu)}  {gpu.name}", sums)
             self.assertIn("rejoin-gpu-zip.bat", result["files"])
+            self.assertIn("下載並組合GPU版.bat", result["files"])
             notes = (out / "RELEASE-NOTES.md").read_text(encoding="utf-8")
-            self.assertIn("copy /b", notes)
-            self.assertIn("oras pull ghcr.io/codingxiang/ymb-p-cut-portable-gpu:v0.0.0-test", notes)
+            self.assertNotIn("oras", notes.casefold())
+            self.assertIn("下載並組合GPU版.bat", notes)
+            self.assertIn("啟動 YMB P-Cut.vbs", notes)
+            bat = (out / "下載並組合GPU版.bat").read_bytes()
+            bat.decode("ascii")
+            text = bat.decode("ascii")
+            self.assertIn("releases/download/v0.0.0-test/YMB-P-Cut-Portable-windows-x64-gpu.zip.001", text)
+            self.assertIn(sha256_file(gpu), text)
+            decoded = []
+            for block in text.split("Say @(")[1:]:
+                numbers = block.split(")", 1)[0]
+                decoded.append("".join(chr(int(item)) for item in numbers.split(",") if item))
+            self.assertIn("請用瀏覽器登入 GitHub", "".join(decoded))
 
     def test_rejoin_scripts_use_binary_concat(self) -> None:
         bat = (ROOT / "packaging" / "rejoin-gpu-zip.bat").read_text(encoding="utf-8")
@@ -69,8 +81,16 @@ class ReleaseAssetTests(unittest.TestCase):
         self.assertIn("contents: write", release)
         self.assertNotIn("packages:", release)
         self.assertIn("rejoin-gpu-zip.bat", release)
+        self.assertIn("windows-pc-latest", release)
+        self.assertIn("--prerelease", release)
+        self.assertNotIn("if ($tag -match '-')", release)
         script = (ROOT / "packaging" / "publish_ghcr.sh").read_text(encoding="utf-8")
         self.assertIn("Refusing to publish", script)
+        user_doc = (ROOT / "免安裝版說明.md").read_text(encoding="utf-8")
+        self.assertNotIn("oras", user_doc.casefold())
+        maintainer = (ROOT / "README-WINDOWS.md").read_text(encoding="utf-8")
+        self.assertIn("維護人員", maintainer)
+        self.assertIn("oras pull", maintainer)
 
     def test_publish_tags_skip_latest_for_prerelease(self) -> None:
         import os

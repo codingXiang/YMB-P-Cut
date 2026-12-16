@@ -45,6 +45,8 @@ jobs:
           Copy-Item -Recurse dist\YMB-P-Cut-Portable $destination
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $env:PYTHONNOUSERSITE = "1"
+          $env:PYTHONUTF8 = "1"
+          $env:PYTHONIOENCODING = "utf-8"
           $env:YMB_PCUT_PORTABLE = "1"
           $env:YMB_PCUT_REQUIRE_TORCH = "1"
           Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
@@ -83,6 +85,8 @@ jobs:
           Copy-Item -Recurse dist\YMB-P-Cut-Portable-GPU $destination
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $env:PYTHONNOUSERSITE = "1"
+          $env:PYTHONUTF8 = "1"
+          $env:PYTHONIOENCODING = "utf-8"
           $env:YMB_PCUT_PORTABLE = "1"
           $env:YMB_PCUT_REQUIRE_TORCH = "1"
           $env:YMB_PCUT_EXPECT_CUDA_BUILD = "1"

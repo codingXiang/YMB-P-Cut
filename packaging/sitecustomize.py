@@ -9,7 +9,21 @@ import sys
 from pathlib import Path
 
 
+def _utf8_stdio() -> None:
+    """A cp1252 console must not crash when the app prints Traditional Chinese."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            continue
+
+
 def _apply() -> None:
+    _utf8_stdio()
     prefix = Path(sys.prefix).resolve()
     root = prefix.parent
     # A python._pth file turns on isolated mode, which does not add the

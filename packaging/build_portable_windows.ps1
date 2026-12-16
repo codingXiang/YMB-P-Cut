@@ -161,13 +161,14 @@ try { $Git = (& git -C $Root rev-parse --short HEAD).Trim() } catch {}
 $ZipLeaf = if ($Variant -eq "gpu") { "YMB-P-Cut-Portable-windows-x64-gpu.zip" } else { "YMB-P-Cut-Portable-windows-x64.zip" }
 $Zip = Join-Path (Split-Path -Parent $Output) $ZipLeaf
 if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force }
-$parent = Split-Path -Parent $Output
-$leaf = Split-Path -Leaf $Output
-# Windows tar treats "D:" as a remote host unless --force-local is set.
-$tarLog = & tar.exe --force-local -a -cf $Zip -C $parent $leaf 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $Zip)) {
-    throw "Failed to zip the portable folder (exit $LASTEXITCODE): $tarLog"
-}
+# The Windows runner's tar.exe does not support zip output or --force-local.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $Output,
+    $Zip,
+    [System.IO.Compression.CompressionLevel]::Fastest,
+    $true)
+if (-not (Test-Path -LiteralPath $Zip)) { throw "Failed to zip the portable folder." }
 $zipSize = (Get-Item -LiteralPath $Zip).Length
 Write-Host "Portable folder: $Output"
 Write-Host ("Portable zip: {0} ({1:N0} bytes)" -f $Zip, $zipSize)

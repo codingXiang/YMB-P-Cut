@@ -78,8 +78,10 @@ class ReleaseAssetTests(unittest.TestCase):
         self.assertEqual(text.count("contents: write"), 1)
         release = text.split("github-release:", 1)[1]
         self.assertIn("contents: write", release)
+        self.assertIn("runs-on: ubuntu-latest", release)
+        self.assertNotIn("windows-latest", release)
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", release)
-        self.assertIn("rejoin-gpu-zip.bat", release)
+        self.assertIn("下載並組合GPU版.bat", release)
         self.assertFalse((ROOT / "packaging" / "publish_ghcr.sh").exists())
         for name in ("免安裝版說明.md", "README-WINDOWS.md", "README.md"):
             doc = (ROOT / name).read_text(encoding="utf-8")

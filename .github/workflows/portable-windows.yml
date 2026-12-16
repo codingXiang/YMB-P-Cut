@@ -111,7 +111,7 @@ jobs:
     name: GitHub Release
     needs: [portable-windows, portable-windows-gpu]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
       contents: write
@@ -121,59 +121,87 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
       - name: Stage release assets and checksums
-        shell: pwsh
+        env:
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
         run: |
-          $ErrorActionPreference = "Stop"
-          $cpu = "dist\YMB-P-Cut-Portable-windows-x64\YMB-P-Cut-Portable-windows-x64.zip"
-          $gpu = "dist\YMB-P-Cut-Portable-windows-x64-gpu\YMB-P-Cut-Portable-windows-x64-gpu.zip"
-          python packaging/prepare_release_assets.py --cpu $cpu --gpu $gpu --out release --version $env:GITHUB_REF_NAME
-      - name: Prove the rejoined GPU zip matches its SHA256
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $gpu = "YMB-P-Cut-Portable-windows-x64-gpu.zip"
-          $part = Join-Path "release" "$gpu.001"
-          if (-not (Test-Path -LiteralPath $part)) {
-            Write-Host "GPU zip is under 2 GiB; release attaches the whole file."
-            exit 0
-          }
-          $expected = $null
-          foreach ($line in Get-Content -LiteralPath "release\SHA256SUMS.txt") {
-            if ($line -match '^([0-9a-fA-F]{64})\s+(.+)$' -and $Matches[2].Trim() -eq $gpu) {
-              $expected = $Matches[1].ToLower()
-            }
-          }
-          if (-not $expected) { throw "SHA256SUMS.txt has no entry for $gpu" }
-          Push-Location release
-          try {
-            cmd.exe /c "rejoin-gpu-zip.bat"
-            if ($LASTEXITCODE -ne 0) { throw "rejoin-gpu-zip.bat exited $LASTEXITCODE" }
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $gpu).Hash.ToLower()
-            if ($hash -ne $expected) { throw "copy /b hash $hash != $expected" }
-            Write-Host "copy /b SHA256 OK $hash"
-            Remove-Item -LiteralPath $gpu -Force
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\rejoin-gpu-zip.ps1
-            if ($LASTEXITCODE -ne 0) { throw "rejoin-gpu-zip.ps1 exited $LASTEXITCODE" }
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $gpu).Hash.ToLower()
-            if ($hash -ne $expected) { throw "PowerShell rejoin hash $hash != $expected" }
-            Write-Host "PowerShell SHA256 OK $hash"
-            Remove-Item -LiteralPath $gpu -Force
-          } finally {
-            Pop-Location
-          }
+          set -euo pipefail
+          python3 packaging/prepare_release_assets.py \
+            --cpu dist/YMB-P-Cut-Portable-windows-x64/YMB-P-Cut-Portable-windows-x64.zip \
+            --gpu dist/YMB-P-Cut-Portable-windows-x64-gpu/YMB-P-Cut-Portable-windows-x64-gpu.zip \
+            --out release \
+            --version "$GITHUB_REF_NAME"
+          python3 - <<'PY'
+          import hashlib
+          import sys
+          from pathlib import Path
+          root = Path("release")
+          gpu = "YMB-P-Cut-Portable-windows-x64-gpu.zip"
+          sums = {}
+          for line in (root / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
+              digest, name = line.split(None, 1)
+              sums[name.strip()] = digest.lower()
+          parts = sorted(
+              path for path in root.iterdir()
+              if path.name.startswith(gpu + ".") and path.name.rsplit(".", 1)[-1].isdigit()
+          )
+          if not parts:
+              print("GPU zip is under 2 GiB; release attaches the whole file.")
+              sys.exit(0)
+          limit = 2 * 1024 * 1024 * 1024
+          joined = hashlib.sha256()
+          total = 0
+          for part in parts:
+              if part.stat().st_size >= limit:
+                  raise SystemExit(f"{part.name} is not under 2 GiB")
+              digest = hashlib.sha256()
+              with part.open("rb") as handle:
+                  for block in iter(lambda: handle.read(1024 * 1024), b""):
+                      digest.update(block)
+                      joined.update(block)
+                      total += len(block)
+              if digest.hexdigest() != sums[part.name]:
+                  raise SystemExit(f"checksum mismatch for {part.name}")
+          if joined.hexdigest() != sums[gpu]:
+              raise SystemExit("rejoined GPU zip checksum mismatch")
+          print(f"rejoin-ok bytes={total} sha256={joined.hexdigest()}")
+          PY
       - name: Publish the GitHub Release
-        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
         run: |
-          $ErrorActionPreference = "Stop"
-          $tag = $env:GITHUB_REF_NAME
-          gh release delete $tag --yes --cleanup-tag=false
-          if ($LASTEXITCODE -ne 0) { Write-Host "No previous release for $tag" }
-          $files = @(Get-ChildItem -File release | ForEach-Object { $_.FullName })
-          gh release create $tag --title "YMB P-Cut $tag" --notes-file "release\RELEASE-NOTES.md" --target $env:GITHUB_SHA @files
-          if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $tag" }
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          gh release delete "$tag" --yes --cleanup-tag=false || true
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=("$file")
+          done < <(find release -type f -print0 | sort -z)
+          gh release create "$tag" \
+            --title "YMB P-Cut $tag" \
+            --notes-file release/RELEASE-NOTES.md \
+            --target "$GITHUB_SHA" \
+            "${files[@]}"
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+          tag = os.environ["GITHUB_REF_NAME"]
+          raw = subprocess.check_output(
+              ["gh", "release", "view", tag, "--json", "assets"], text=True,
+          )
+          names = [item["name"] for item in json.loads(raw)["assets"]]
+          print("release assets:")
+          for name in names:
+              print(name)
+          expected = "下載並組合GPU版.bat"
+          if (Path("release") / expected).is_file() and expected not in names:
+              raise SystemExit(
+                  "Chinese asset name was not preserved: " + ", ".join(names)
+              )
+          PY

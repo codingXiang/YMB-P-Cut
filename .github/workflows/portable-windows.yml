@@ -1,0 +1,213 @@
+name: Portable Windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - windows-pc
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Python, Tk, and FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y python3 python3-tk python3-pip ffmpeg
+      - name: Install the Traditional Chinese converter used by transcription
+        run: python3 -m pip install --user opencc-python-reimplemented==0.1.7
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+  portable-windows:
+    name: Portable Windows build
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build the portable folder
+        shell: pwsh
+        run: ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
+      - name: Smoke test from a different path with a clean PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $destination = "C:\ymb-portable-smoke"
+          if (Test-Path $destination) { Remove-Item -Recurse -Force $destination }
+          Copy-Item -Recurse dist\YMB-P-Cut-Portable $destination
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PYTHONNOUSERSITE = "1"
+          $env:PYTHONUTF8 = "1"
+          $env:PYTHONIOENCODING = "utf-8"
+          $env:YMB_PCUT_PORTABLE = "1"
+          $env:YMB_PCUT_REQUIRE_TORCH = "1"
+          Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
+          Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          Set-Location $destination
+          & "$destination\python\python.exe" "$destination\portable_smoke.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$destination\python\python.exe" "$destination\windows_launcher.py" --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:YMB_PCUT_VBS_CHECK = "1"
+          & cscript.exe //nologo (Join-Path $destination "啟動 YMB P-Cut.vbs")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: YMB-P-Cut-Portable-windows-x64
+          path: dist/YMB-P-Cut-Portable-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  portable-windows-gpu:
+    name: Portable Windows GPU build
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build the CUDA portable folder
+        shell: pwsh
+        run: ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable-GPU -Variant gpu
+      - name: Prove the CUDA build falls back on a machine without a GPU
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $destination = "C:\ymb-portable-smoke-gpu"
+          if (Test-Path $destination) { Remove-Item -Recurse -Force $destination }
+          Copy-Item -Recurse dist\YMB-P-Cut-Portable-GPU $destination
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PYTHONNOUSERSITE = "1"
+          $env:PYTHONUTF8 = "1"
+          $env:PYTHONIOENCODING = "utf-8"
+          $env:YMB_PCUT_PORTABLE = "1"
+          $env:YMB_PCUT_REQUIRE_TORCH = "1"
+          $env:YMB_PCUT_EXPECT_CUDA_BUILD = "1"
+          Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
+          Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          Set-Location $destination
+          & "$destination\python\python.exe" "$destination\portable_smoke.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$destination\python\python.exe" "$destination\windows_launcher.py" --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:YMB_PCUT_VBS_CHECK = "1"
+          & cscript.exe //nologo (Join-Path $destination "啟動 YMB P-Cut.vbs")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload GPU portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: YMB-P-Cut-Portable-windows-x64-gpu
+          path: dist/YMB-P-Cut-Portable-windows-x64-gpu.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  github-release:
+    name: GitHub Release
+    needs: [portable-windows, portable-windows-gpu]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Stage release assets and checksums
+        env:
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          python3 packaging/prepare_release_assets.py \
+            --cpu dist/YMB-P-Cut-Portable-windows-x64/YMB-P-Cut-Portable-windows-x64.zip \
+            --gpu dist/YMB-P-Cut-Portable-windows-x64-gpu/YMB-P-Cut-Portable-windows-x64-gpu.zip \
+            --out release \
+            --version "$GITHUB_REF_NAME"
+          python3 - <<'PY'
+          import hashlib
+          import sys
+          from pathlib import Path
+          root = Path("release")
+          gpu = "YMB-P-Cut-Portable-windows-x64-gpu.zip"
+          sums = {}
+          for line in (root / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
+              digest, name = line.split(None, 1)
+              sums[name.strip()] = digest.lower()
+          parts = sorted(
+              path for path in root.iterdir()
+              if path.name.startswith(gpu + ".") and path.name.rsplit(".", 1)[-1].isdigit()
+          )
+          if not parts:
+              print("GPU zip is under 2 GiB; release attaches the whole file.")
+              sys.exit(0)
+          limit = 2 * 1024 * 1024 * 1024
+          joined = hashlib.sha256()
+          total = 0
+          for part in parts:
+              if part.stat().st_size >= limit:
+                  raise SystemExit(f"{part.name} is not under 2 GiB")
+              digest = hashlib.sha256()
+              with part.open("rb") as handle:
+                  for block in iter(lambda: handle.read(1024 * 1024), b""):
+                      digest.update(block)
+                      joined.update(block)
+                      total += len(block)
+              if digest.hexdigest() != sums[part.name]:
+                  raise SystemExit(f"checksum mismatch for {part.name}")
+          if joined.hexdigest() != sums[gpu]:
+              raise SystemExit("rejoined GPU zip checksum mismatch")
+          print(f"rejoin-ok bytes={total} sha256={joined.hexdigest()}")
+          PY
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          gh release delete "$tag" --yes --cleanup-tag=false || true
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=("$file")
+          done < <(find release -type f -print0 | sort -z)
+          gh release create "$tag" \
+            --title "YMB P-Cut $tag" \
+            --notes-file release/RELEASE-NOTES.md \
+            --target "$GITHUB_SHA" \
+            "${files[@]}"
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+          tag = os.environ["GITHUB_REF_NAME"]
+          raw = subprocess.check_output(
+              ["gh", "release", "view", tag, "--json", "assets"], text=True,
+          )
+          names = [item["name"] for item in json.loads(raw)["assets"]]
+          print("release assets:")
+          for name in names:
+              print(name)
+          expected = "Download-GPU-YMB-P-Cut.bat"
+          if (Path("release") / expected).is_file() and expected not in names:
+              raise SystemExit(
+                  "Chinese asset name was not preserved: " + ", ".join(names)
+              )
+          PY

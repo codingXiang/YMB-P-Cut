@@ -1,5 +1,10 @@
+# Windows dependencies.
+# Install the lock file so Torch stays on the CPU build. An unpinned `torch`
+# resolves to the default CUDA wheel and crashes on PCs without matching NVIDIA libraries.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 keyring==25.7.0
 openai-whisper==20250625
 opencc-python-reimplemented==0.1.7
-torch
-
+pywin32-ctypes==0.2.3 ; sys_platform == "win32"
+torch==2.14.1+cpu

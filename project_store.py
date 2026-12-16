@@ -4,21 +4,19 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+import app_paths
 
 
 def settings_dir() -> Path:
     override = os.environ.get("YMB_PCUT_SETTINGS_DIR")
     if override:
         return Path(override).expanduser().resolve()
-    if sys.platform == "win32":
-        appdata = os.environ.get("APPDATA")
-        return (Path(appdata) if appdata else Path.home() / "AppData" / "Roaming") / "YMB P-Cut"
-    return Path.home() / "Library" / "Application Support" / "YMB P-Cut"
+    return app_paths.user_data_dir()
 
 
 def default_projects_root() -> Path:

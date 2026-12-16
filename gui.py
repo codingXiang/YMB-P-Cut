@@ -16,10 +16,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+import app_paths
+import device_policy
+
+app_paths.prepare_process_environment()
+
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-APP_DIR = Path(__file__).resolve().parent
+APP_DIR = app_paths.app_dir()
 LAYOUTS = {"模糊背景＋完整畫面":"blur_fit", "中央裁切滿版":"center_crop"}
 SUBTITLE_MODES = {"下方字幕":"bottom", "上方字幕":"top", "不燒字幕":"off"}
 PRODUCT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -236,6 +241,16 @@ class VideoFactoryApp(tk.Tk):
         ttk.Button(top, text="刪除專案", command=self._delete_project).pack(side="left")
         ttk.Button(top, text="儲存位置…", command=self._choose_projects_root).pack(side="left",padx=4)
         ttk.Button(top, text="環境檢查", command=self._doctor).pack(side="right")
+        device_row = ttk.Frame(self, padding=(10, 0, 10, 2))
+        device_row.pack(fill="x")
+        self.device_text = tk.StringVar(value="運算：偵測中")
+        self.device_label = ttk.Label(
+            device_row, textvariable=self.device_text, foreground="#0b5d1e",
+            anchor="w", justify="left", wraplength=1040,
+        )
+        self.device_label.pack(fill="x")
+        self.bind("<Configure>", self._fit_device_label, add="+")
+        self.after(50, self._show_device)
         self.workflow_text=tk.StringVar(value="")
         self.workflow_frame=ttk.Frame(self,padding=(10,2));self.workflow_frame.pack(fill="x")
         self.workflow_buttons=[]
@@ -260,6 +275,25 @@ class VideoFactoryApp(tk.Tk):
         for frame, label in ((self.home_tab,"專案首頁"),(self.media_tab,"素材"),(self.brief_tab,"需求與產品"),(self.ai_tab,"AI 設定"),(self.output_tab,"腳本與成片")):
             self.tabs.add(frame, text=label)
         self._home_ui(); self._media_ui(); self._brief_ui(); self._ai_ui(); self._output_ui()
+
+    def _fit_device_label(self, event: object | None = None) -> None:
+        widget = getattr(event, "widget", None)
+        if widget is not None and widget is not self:
+            return
+        width = self.winfo_width()
+        if width > 1 and hasattr(self, "device_label"):
+            self.device_label.configure(wraplength=max(width - 24, 320))
+
+    def _show_device(self) -> None:
+        def apply(text: str) -> None:
+            if hasattr(self, "device_text"):
+                self.device_text.set(text)
+            self._fit_device_label()
+        device_policy.add_listener(lambda text: self.after(0, lambda text=text: apply(text)))
+        try:
+            apply(device_policy.summary())
+        except Exception as exc:
+            apply(f"運算：CPU（偵測失敗：{exc}）")
 
     def _guide(self,parent: ttk.Frame,key: str) -> None:
         variable=tk.StringVar(value="")
@@ -1132,6 +1166,11 @@ def main() -> int:
             saved=cred.load_key()
             if saved: app.key_var.set(saved); app.remember_var.set(True)
         except Exception: pass
+    try:
+        import windows_launcher
+        windows_launcher.mark_gui_ready()
+    except Exception:
+        pass
     app.mainloop(); return 0
 
 

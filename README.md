@@ -2,16 +2,28 @@
 
 ## 目前版本
 
-此 `windows-pc` 分支提供 Windows 10／11 視窗介面、本機 Whisper 轉錄、OpenAI 語意選片與腳本規劃，以及核准後批次渲染。Windows 安裝與啟動方式請先看 [README-WINDOWS.md](README-WINDOWS.md)。
+此 `windows-pc` 分支提供 Windows 10／11 視窗介面、本機 Whisper 轉錄、OpenAI 語意選片與腳本規劃，以及核准後批次渲染。
 
-- [從 GitHub 安裝 Windows 版](從GitHub安裝說明-Windows.md)
+給使用者的版本是**免安裝資料夾**：解壓縮後雙擊「啟動 YMB P-Cut.vbs」，不需要先安裝 Python、FFmpeg 或 Visual C++。說明見 [免安裝版說明.md](免安裝版說明.md) 與 [README-WINDOWS.md](README-WINDOWS.md)。
+
+- [免安裝版說明（使用者）](免安裝版說明.md)
+- [Windows 建置、下載與原始碼安裝](README-WINDOWS.md)
+- [從 GitHub 安裝 Windows 版（開發用，需 Python）](從GitHub安裝說明-Windows.md)
 - [Windows 完整程式使用說明書](程式使用說明書-Windows.md)
 
-第一次使用請雙擊「安裝 Windows.bat」，它會準備 Python 3.11、Tk、FFmpeg、Whisper small、繁體中文字體與 Windows 認證管理員套件。
+## 技術棧
+
+- 介面：Python 3.11、Tkinter
+- 剪輯：隨附的 FFmpeg／FFprobe（libass 燒 ASS 字幕），不再依賴系統 PATH
+- 轉錄：OpenAI Whisper（Windows 為 CPU 的 `small`／`medium`；Mac 另可使用 MLX）
+- 規劃：OpenAI API（只有使用者同意後才送出逐字稿）
+- 套件版本：`requirements-windows.lock.txt`（Torch 固定為 CPU 版 `2.14.1+cpu`）
 
 ## 開始使用
 
-完整解壓縮 GitHub 下載檔後，第一次雙擊「安裝 Windows.bat」，平常雙擊「開始 Windows.bat」。
+使用者請拿 GitHub Actions 產出的 `YMB-P-Cut-Portable-windows-x64.zip`，完整解壓縮後雙擊 **啟動 YMB P-Cut.vbs**。
+
+從原始碼開發時，仍可雙擊「安裝 Windows.bat」建立 `.venv`。那個虛擬環境**不能**複製到另一台電腦。
 
 雙擊 app 後，依四個頁籤操作：
 
@@ -38,11 +50,23 @@
 
 ## 交接
 
-保留整個 YMB P-Cut 資料夾。另一台 Windows 電腦需重新執行「安裝 Windows.bat」，操作員平常只用「開始 Windows.bat」。API 金鑰不隨資料夾搬移，接手者須在新機設定。
+把免安裝 zip 交給下一位同仁，請對方自己解壓縮。不要複製開發機上的 `.venv`。專案資料在「文件\YMB P-Cut Projects」，API 金鑰在每台電腦自己的 Windows 認證管理員，都要另外交接。
 
 ## 排錯
 
-視窗右上有「環境檢查」。啟動錯誤記錄在安裝資料夾 `gui.log`，請交給維護人員；不要附帶 API 金鑰。測試紀錄在開發資料夾 `setup_check/`，合成測試素材不代表公司實片效果。
+視窗右上有「環境檢查」。免安裝版的啟動錯誤在資料夾內的 `user-data\logs\startup.log`（視窗沒出現時，先看 `user-data\logs\preflight.txt`）。開發用安裝則寫到 `%LOCALAPPDATA%\YMB P-Cut\logs\startup.log`，並盡量另存一份 `gui.log`。請把紀錄交給維護人員，不要附帶 API 金鑰。測試紀錄在開發資料夾 `setup_check/`，合成測試素材不代表公司實片效果。
+
+## 產生免安裝版
+
+在乾淨的 Windows 機器上（GitHub Actions 的 `windows-latest` 會自動做）：
+
+```powershell
+pwsh ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
+```
+
+產物是 `dist/YMB-P-Cut-Portable/` 與 `dist/YMB-P-Cut-Portable-windows-x64.zip`（CPU 版）。`-Variant gpu` 另產 NVIDIA 版 zip（Torch `2.14.1+cu130`，含 sm_120）。工作流程會在沒有顯示卡的 Windows runner 上分別啟動兩種 zip：CPU 版確認沒有 CUDA，GPU 版確認偵測失敗時改回 CPU，並檢查架構清單含 sm_120。選到的裝置顯示在視窗工具列下方，並寫入 `startup.log`。
+
+下載：推上 `v*` tag 後，同事到 GitHub Release 取得。CPU 版直接下載 zip；NVIDIA 版下載 `Download-GPU-YMB-P-Cut.bat`（下載並組合 GPU 版）後雙擊。這個版本沒有程式碼簽章，SmartScreen 可能警告；FFmpeg 為 GPL essentials 建置，見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ## Google Sheets、平台格式與聲音
 

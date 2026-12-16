@@ -12,10 +12,12 @@ from pathlib import Path
 FACTORY_DIR = Path(__file__).resolve().parents[1]
 FACTORY = FACTORY_DIR / "factory.py"
 sys.path.insert(0, str(FACTORY_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factory as factory_module  # noqa: E402
-FFMPEG_DIR = Path("/opt/homebrew/opt/ffmpeg-full/bin")
-FFMPEG = FFMPEG_DIR / "ffmpeg"
-FFPROBE = FFMPEG_DIR / "ffprobe"
+from ffmpeg_bin import ffmpeg_dir, tool  # noqa: E402
+FFMPEG_DIR = ffmpeg_dir()
+FFMPEG = tool("ffmpeg")
+FFPROBE = tool("ffprobe")
 
 
 class FactoryIntegrationTests(unittest.TestCase):

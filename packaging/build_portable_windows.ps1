@@ -86,6 +86,7 @@ $Pth = Join-Path $PythonDest ($DllName.BaseName + "._pth")
 @(
     ($DllName.BaseName + ".zip"),
     ".",
+    "..",
     "DLLs",
     "Lib",
     "Lib\site-packages",

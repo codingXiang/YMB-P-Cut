@@ -12,6 +12,11 @@ from pathlib import Path
 def _apply() -> None:
     prefix = Path(sys.prefix).resolve()
     root = prefix.parent
+    # A python._pth file turns on isolated mode, which does not add the
+    # script directory. The application modules live next to the python folder.
+    root_text = str(root)
+    if root_text not in sys.path:
+        sys.path.insert(0, root_text)
     os.environ.setdefault("YMB_PCUT_PORTABLE", "1")
     bin_dir = root / "bin"
     if bin_dir.is_dir():

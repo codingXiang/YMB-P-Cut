@@ -49,6 +49,7 @@ jobs:
           $env:YMB_PCUT_REQUIRE_TORCH = "1"
           Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
           Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          Set-Location $destination
           & "$destination\python\python.exe" "$destination\portable_smoke.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$destination\python\python.exe" "$destination\windows_launcher.py" --smoke
@@ -87,6 +88,7 @@ jobs:
           $env:YMB_PCUT_EXPECT_CUDA_BUILD = "1"
           Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
           Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          Set-Location $destination
           & "$destination\python\python.exe" "$destination\portable_smoke.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$destination\python\python.exe" "$destination\windows_launcher.py" --smoke

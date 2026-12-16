@@ -55,7 +55,7 @@ pwsh ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
 - `dist/YMB-P-Cut-Portable/` 與 `dist/YMB-P-Cut-Portable-windows-x64.zip`：CPU 版，乾淨的 Windows runner 會啟動它並確認沒有 CUDA
 - 加上 `-Variant gpu` 得到 `YMB-P-Cut-Portable-windows-x64-gpu.zip`。同一個沒有顯示卡的 runner 會再跑一次，確認 CUDA 版 Torch 仍能啟動並自動改用 CPU
 
-不把 CUDA 放進預設 zip：那個 wheel 約 2.6 GB，多數沒有 NVIDIA 的電腦不需要下載，也少一次載入 CUDA 程式庫的機會。有顯示卡的電腦改拿 GPU zip，程式自己決定用不用。
+不把 CUDA 放進預設 zip：那個 wheel 約 2.6 GB，多數沒有 NVIDIA 的電腦不需要下載，也少一次載入 CUDA 程式庫的機會。有顯示卡的電腦改拿 GPU zip，程式自己決定用不用。已在乾淨的 Windows runner 量到整包大小：CPU zip 1,165,935,321 bytes（約 1.09 GiB），GPU zip 4,175,934,033 bytes（約 3.89 GiB）。
 
 ## 從原始碼安裝（僅供開發）
 

@@ -116,6 +116,10 @@ Get-ChildItem -LiteralPath $Root -File | Where-Object {
     $_.Extension -in @(".py", ".bat", ".vbs", ".md", ".txt") -and $_.Name -ne "requirements-mac.lock.txt"
 } | Copy-Item -Destination $Output
 Copy-Item -LiteralPath (Join-Path $Root "assets") -Destination (Join-Path $Output "assets") -Recurse
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "README.html") -Destination (Join-Path $Output "README.html") -Force
+if (-not (Test-Path -LiteralPath (Join-Path $Output "README.html"))) {
+    throw "README.html was not copied next to the launcher."
+}
 Set-Content -LiteralPath (Join-Path $Output "portable-mode.txt") -Encoding ascii -Value @"
 portable
 Settings and logs are stored in user-data next to this file.

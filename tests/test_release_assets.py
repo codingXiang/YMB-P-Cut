@@ -51,6 +51,17 @@ class ReleaseAssetTests(unittest.TestCase):
             self.assertIn("Download-GPU-YMB-P-Cut.bat", notes)
             self.assertIn("下載並組合 GPU 版", notes)
             self.assertIn("啟動 YMB P-Cut.vbs", notes)
+            guide = (ROOT / "packaging" / "README.html").read_text(encoding="utf-8")
+            self.assertIn(
+                "https://github.com/codingXiang/YMB-P-Cut/releases/latest/download/YMB-P-Cut-Portable-windows-x64.zip",
+                guide,
+            )
+            self.assertIn(
+                "https://github.com/codingXiang/YMB-P-Cut/releases/latest/download/Download-GPU-YMB-P-Cut.bat",
+                guide,
+            )
+            self.assertIn("仍要執行", guide)
+            self.assertNotIn("再解壓一次", guide)
             self.assertIn("README.html", result["files"])
             self.assertIn("README.html", notes)
             self.assertIn("YMB-P-Cut-Portable-GPU", notes)

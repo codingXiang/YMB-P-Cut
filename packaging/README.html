@@ -23,6 +23,8 @@
   td, th { text-align:left; padding:8px 10px; border-bottom:1px solid #e2e8f0; }
   th { color:var(--muted); font-weight:normal; }
   ul { margin:0; padding-left:22px; }
+  a { color:var(--accent); }
+  a.btn { color:#fff; }
 </style>
 </head>
 <body>
@@ -43,9 +45,10 @@
   <div class="card">
     <h2>下載</h2>
     <ul>
-      <li><b>CPU 版：</b>下載 <code>YMB-P-Cut-Portable-windows-x64.zip</code>。解壓後最外層資料夾是 <code>YMB-P-Cut-Portable</code>。</li>
-      <li><b>GPU 版：</b>因為檔案太大，下載頁面上會拆成兩個分割檔。只要下載 <code>Download-GPU-YMB-P-Cut.bat</code>（下載並組合 GPU 版），雙擊執行。它會把兩個分割檔下載到這個 bat 旁邊、檢查是否完整，再在同一個資料夾組合成 <code>YMB-P-Cut-Portable-windows-x64-gpu.zip</code>。解壓後最外層資料夾是 <code>YMB-P-Cut-Portable-GPU</code>。</li>
+      <li><b>CPU 版：</b>下載 <a href="https://github.com/codingXiang/YMB-P-Cut/releases/latest/download/YMB-P-Cut-Portable-windows-x64.zip"><code>YMB-P-Cut-Portable-windows-x64.zip</code></a>。解壓後最外層資料夾是 <code>YMB-P-Cut-Portable</code>。</li>
+      <li><b>GPU 版：</b>因為檔案太大，下載頁面上會拆成兩個分割檔。只要下載 <a href="https://github.com/codingXiang/YMB-P-Cut/releases/latest/download/Download-GPU-YMB-P-Cut.bat"><code>Download-GPU-YMB-P-Cut.bat</code></a>（下載並組合 GPU 版），雙擊執行。它會把兩個分割檔下載到這個 bat 旁邊、檢查是否完整，再在同一個資料夾組合成 <code>YMB-P-Cut-Portable-windows-x64-gpu.zip</code>。解壓後最外層資料夾是 <code>YMB-P-Cut-Portable-GPU</code>。</li>
     </ul>
+    <div class="note">這些檔案沒有數位簽章，瀏覽器或 Windows SmartScreen 可能會警告 <code>.bat</code>、<code>.vbs</code>。瀏覽器請選「<b>保留</b>」。SmartScreen 請按「<b>其他資訊</b>」，再按「<b>仍要執行</b>」。</div>
     <div class="note">如果自動下載失敗，請手動下載 <code>YMB-P-Cut-Portable-windows-x64-gpu.zip.001</code>、<code>YMB-P-Cut-Portable-windows-x64-gpu.zip.002</code>，以及 <code>rejoin-gpu-zip.bat</code>，全部放在同一個資料夾，再雙擊 <code>rejoin-gpu-zip.bat</code> 組合。</div>
   </div>
 
@@ -54,7 +57,6 @@
     <ol class="steps">
       <li>解壓縮前，先對 zip 按右鍵 →「內容」，如果下方有「<b>解除封鎖</b>」就勾起來，再按「確定」。這樣之後開啟時比較不會被 Windows 擋下來。</li>
       <li>解壓縮到<b>路徑短、沒有中文</b>的資料夾，例如 <code>C:\YMB</code>。不要解壓到桌面或下載資料夾太深的位置。</li>
-      <li>如果解壓出來的是另一個 <code>.zip</code>，就再解壓一次。</li>
       <li>CPU 版進入 <code>YMB-P-Cut-Portable</code>，GPU 版進入 <code>YMB-P-Cut-Portable-GPU</code>，雙擊 <code>啟動 YMB P-Cut.vbs</code>。第一次開啟大約要 20 秒。同一層還有這份 <code>README.html</code>。</li>
       <li>視窗上方會顯示運算裝置。有 NVIDIA 顯示卡的電腦會顯示「<b>轉錄 CUDA、影片 NVENC</b>」，沒有的電腦會自動改用 CPU，一樣可以正常使用，只是比較慢。</li>
     </ol>

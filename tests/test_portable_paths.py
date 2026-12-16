@@ -17,6 +17,17 @@ import windows_launcher  # noqa: E402
 
 
 class PortablePathTests(unittest.TestCase):
+    def test_short_windows_prefix_still_counts_as_inside_the_product(self) -> None:
+        short_root = Path("C:/Users/RUNNER~1/Temp/product")
+        long_file = Path("C:/Users/runneradmin/Temp/product/brand/fonts/a.otf")
+
+        def canon(path: Path) -> Path:
+            return Path(str(path).replace("RUNNER~1", "runneradmin"))
+
+        with mock.patch.object(factory, "_canonical", side_effect=canon):
+            self.assertTrue(factory._contains(short_root, long_file))
+            self.assertEqual(factory._relative(short_root, long_file), "brand/fonts/a.otf")
+            self.assertFalse(factory._contains(short_root, Path("C:/Users/runneradmin/Temp/other/a.otf")))
     def test_bundled_ffmpeg_beats_path(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

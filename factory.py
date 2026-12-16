@@ -68,8 +68,45 @@ def _write_json(path: Path, data: Any) -> None:
     temporary.replace(path)
 
 
+def _canonical(path: Path) -> Path:
+    """One absolute form for comparisons.
+
+    Windows ``resolve()`` can leave an 8.3 name such as ``RUNNER~1`` on the
+    product root while the file inside expands to ``runneradmin``. Those two
+    strings then fail ``Path.relative_to`` even though they are the same folder.
+    """
+    try:
+        resolved = Path(path).expanduser().resolve()
+    except OSError:
+        resolved = Path(os.path.abspath(os.path.expanduser(str(path))))
+    if os.name != "nt":
+        return resolved
+    try:
+        import ctypes
+        buffer = ctypes.create_unicode_buffer(32768)
+        length = ctypes.windll.kernel32.GetLongPathNameW(str(resolved), buffer, len(buffer))
+        if 0 < length < len(buffer):
+            return Path(buffer.value)
+    except Exception:
+        return resolved
+    return resolved
+
+
+def _contains(parent: Path, child: Path) -> bool:
+    parent = _canonical(parent)
+    child = _canonical(child)
+    try:
+        child.relative_to(parent)
+        return True
+    except ValueError:
+        parent_key = os.path.normcase(str(parent))
+        child_key = os.path.normcase(str(child))
+        separator = os.path.normcase(os.sep)
+        return child_key == parent_key or child_key.startswith(parent_key + separator)
+
+
 def _product_root(value: str, must_exist: bool = True) -> Path:
-    root = Path(value).expanduser().resolve()
+    root = _canonical(Path(value))
     if must_exist and not root.is_dir():
         raise FactoryError(f"產品資料夾不存在：{root}")
     return root
@@ -81,18 +118,24 @@ def _inside(root: Path, relative: Any, label: str, must_exist: bool = False) -> 
     supplied = Path(relative)
     if supplied.is_absolute():
         raise FactoryError(f"{label} 不可使用絕對路徑：{relative}")
-    resolved = (root / supplied).resolve()
-    try:
-        resolved.relative_to(root)
-    except ValueError as exc:
-        raise FactoryError(f"{label} 不可離開產品資料夾：{relative}") from exc
+    resolved = _canonical(Path(root) / supplied)
+    if not _contains(root, resolved):
+        raise FactoryError(f"{label} 不可離開產品資料夾：{relative}")
     if must_exist and not resolved.is_file():
         raise FactoryError(f"找不到 {label}：{resolved}")
     return resolved
 
 
 def _relative(root: Path, path: Path) -> str:
-    return path.resolve().relative_to(root).as_posix()
+    base = _canonical(root)
+    child = _canonical(path)
+    try:
+        return child.relative_to(base).as_posix()
+    except ValueError:
+        relative = os.path.relpath(child, base)
+        if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+            raise
+        return Path(relative).as_posix()
 
 
 def _load_config(root: Path) -> dict[str, Any]:

@@ -1,0 +1,42 @@
+# Optional NVIDIA build. Same pins as the CPU lock, except Torch comes from the
+# cu126 wheel (about 2.6 GB). Machines without a usable GPU still start: the app
+# probes CUDA in a child process and falls back to CPU.
+--extra-index-url https://download.pytorch.org/whl/cu126
+
+backports.tarfile==1.2.0
+anyio==4.15.1
+certifi==2026.7.22
+charset-normalizer==3.5.2
+click==8.5.0
+filelock==4.0.9
+fsspec==2026.9.0
+idna==3.20
+importlib_metadata==9.0.1
+jaraco.classes==3.4.0
+jaraco.context==6.1.2
+jaraco.functools==4.6.0
+Jinja2==3.1.6
+keyring==25.7.0
+llvmlite==0.50.0
+MarkupSafe==3.0.4
+more-itertools==11.1.0
+mpmath==1.3.0
+networkx==3.6.1
+numba==0.68.0
+numpy==2.4.6
+openai-whisper==20250625
+opencc-python-reimplemented==0.1.7
+packaging==26.3
+pywin32-ctypes==0.2.3 ; sys_platform == "win32"
+PyYAML==6.0.3
+regex==2026.9.29
+requests==2.34.2
+scipy==1.17.1
+sympy==1.14.0
+tiktoken==0.14.0
+torch==2.14.1+cu126
+tqdm==4.70.1
+truststore==0.10.4
+typing_extensions==4.16.0
+urllib3==2.8.0
+zipp==4.1.0

@@ -122,6 +122,11 @@ def install_hooks() -> None:
     _append(
         f"[{_timestamp()}] 啟動 python={sys.executable} portable={app_paths.portable_mode()} app={app_paths.app_dir()}"
     )
+    try:
+        import device_policy
+        _append(f"[{_timestamp()}] {device_policy.summary()}")
+    except Exception as exc:
+        _append(f"[{_timestamp()}] 運算：CPU（啟動時偵測失敗：{exc}）")
 
 
 def smoke() -> int:

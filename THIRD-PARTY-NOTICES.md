@@ -20,7 +20,7 @@
 
 ## PyTorch、OpenAI Whisper、OpenCC、Numba
 
-依各自的授權安裝進隨附的 Python，版本釘在 `requirements-windows.lock.txt`。Windows 版固定使用 **CPU** 版 Torch（`2.14.1+cpu`），避免在沒有 NVIDIA 驅動的電腦上因 CUDA 程式庫而閃退。
+依各自的授權安裝進隨附的 Python。CPU zip 使用 `requirements-windows.lock.txt` 的 **CPU** 版 Torch（`2.14.1+cpu`，wheel 約 124 MB）。NVIDIA zip 使用 `requirements-windows-gpu.lock.txt` 的 `2.14.1+cu126`（wheel 約 2.6 GB）。CUDA 版在沒有可用 GPU 時會改回 CPU，不應讓視窗直接結束。
 
 Whisper `small` 模型權重會在建置時下載到 `models\small.pt`，只供本機轉錄，不會在建置或執行時上傳影片。
 

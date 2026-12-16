@@ -106,9 +106,24 @@ def check_runtime() -> None:
         import whisper  # noqa: F401
         import opencc  # noqa: F401
         import keyring  # noqa: F401
-        if torch.version.cuda is not None:
-            _fail(f"應使用 CPU 版 Torch，實際為 CUDA {torch.version.cuda}（{torch.__version__}）")
-        print(f"torch-smoke-ok {torch.__version__}")
+        expect_cuda_build = os.environ.get("YMB_PCUT_EXPECT_CUDA_BUILD") == "1"
+        if torch.version.cuda is None and expect_cuda_build:
+            _fail("GPU 版應包含 CUDA Torch")
+        if torch.version.cuda is not None and not expect_cuda_build:
+            _fail(f"CPU 版不應包含 CUDA：{torch.version.cuda}（{torch.__version__}）")
+        try:
+            gpu_present = bool(torch.cuda.is_available())
+        except Exception as exc:
+            gpu_present = False
+            print(f"cuda-availability-failed {exc}")
+        import device_policy
+        selected = device_policy.choice()
+        print(f"device-smoke {selected.get('summary')}")
+        if not gpu_present and selected.get("whisper_device") != "cpu":
+            _fail(f"沒有可用 GPU 時不應選擇 CUDA：{selected}")
+        if not gpu_present and selected.get("encoder") == "h264_nvenc":
+            _fail(f"沒有可用 GPU 時不應使用 NVENC：{selected}")
+        print(f"torch-smoke-ok {torch.__version__} cuda_build={torch.version.cuda}")
         import doctor
         results = doctor.run_check()
         failed = [item for item in results if not item["ok"]]

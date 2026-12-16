@@ -64,7 +64,7 @@
 pwsh ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
 ```
 
-產物是 `dist/YMB-P-Cut-Portable/` 與 `dist/YMB-P-Cut-Portable-windows-x64.zip`。工作流程 `.github/workflows/portable-windows.yml` 會把 zip 上傳成 Actions artifact，並在另一個路徑、只保留 `System32` 的 PATH 下執行 `portable_smoke.py` 與視窗啟動測試。
+產物是 `dist/YMB-P-Cut-Portable/` 與 `dist/YMB-P-Cut-Portable-windows-x64.zip`（CPU 版）。`-Variant gpu` 另產 NVIDIA 版 zip。工作流程會在沒有顯示卡的 Windows runner 上分別啟動兩種 zip：CPU 版確認沒有 CUDA，GPU 版確認偵測失敗時改回 CPU。選到的裝置顯示在視窗上方，並寫入 `startup.log`。
 
 下載：打開該次 workflow run，在 Artifacts 下載 `YMB-P-Cut-Portable-windows-x64`。這個版本沒有程式碼簽章，SmartScreen 可能警告；FFmpeg 為 GPL essentials 建置，見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 

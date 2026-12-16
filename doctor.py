@@ -111,6 +111,11 @@ def run_check() -> list[dict[str, object]]:
         record("繁體中文字體", False, str(exc))
     record("字體授權檔", (app_paths.app_dir() / "assets/fonts/OFL.txt").is_file(), "OFL.txt")
     try:
+        import device_policy
+        record("運算裝置", True, device_policy.summary())
+    except Exception as exc:
+        record("運算裝置", True, f"CPU（偵測失敗，不影響啟動：{exc}）")
+    try:
         import project_store
         data_root=project_store.projects_root()
         with tempfile.TemporaryFile(dir=data_root) as handle:

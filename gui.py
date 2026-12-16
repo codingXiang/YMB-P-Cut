@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import app_paths
+import device_policy
 
 app_paths.prepare_process_environment()
 
@@ -240,6 +241,9 @@ class VideoFactoryApp(tk.Tk):
         ttk.Button(top, text="刪除專案", command=self._delete_project).pack(side="left")
         ttk.Button(top, text="儲存位置…", command=self._choose_projects_root).pack(side="left",padx=4)
         ttk.Button(top, text="環境檢查", command=self._doctor).pack(side="right")
+        self.device_text = tk.StringVar(value="運算：偵測中")
+        ttk.Label(top, textvariable=self.device_text, foreground="#0b5d1e").pack(side="right", padx=8)
+        self.after(50, self._show_device)
         self.workflow_text=tk.StringVar(value="")
         self.workflow_frame=ttk.Frame(self,padding=(10,2));self.workflow_frame.pack(fill="x")
         self.workflow_buttons=[]
@@ -264,6 +268,16 @@ class VideoFactoryApp(tk.Tk):
         for frame, label in ((self.home_tab,"專案首頁"),(self.media_tab,"素材"),(self.brief_tab,"需求與產品"),(self.ai_tab,"AI 設定"),(self.output_tab,"腳本與成片")):
             self.tabs.add(frame, text=label)
         self._home_ui(); self._media_ui(); self._brief_ui(); self._ai_ui(); self._output_ui()
+
+    def _show_device(self) -> None:
+        def apply(text: str) -> None:
+            if hasattr(self, "device_text"):
+                self.device_text.set(text)
+        device_policy.add_listener(lambda text: self.after(0, lambda text=text: apply(text)))
+        try:
+            apply(device_policy.summary())
+        except Exception as exc:
+            apply(f"運算：CPU（偵測失敗：{exc}）")
 
     def _guide(self,parent: ttk.Frame,key: str) -> None:
         variable=tk.StringVar(value="")

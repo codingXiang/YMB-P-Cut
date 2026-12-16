@@ -21,7 +21,10 @@ Word 說明書仍在：[下載 YMB P-Cut Windows 版安裝與使用說明書（W
 
 - 資料夾裡自帶 Python 3.11（含 Tk）與 `python3xx._pth`，不讀取電腦上其他 Python
 - `bin` 裡自帶含 ASS 字幕的 FFmpeg／FFprobe
-- Torch 固定為 CPU 版
+- 預設 zip 的 Torch 固定為 CPU 版。另有一個 NVIDIA zip，內含 CUDA 版 Torch（cu126，安裝包約 2.6 GB）
+- 啟動時在子程序裡檢查 GPU：CPU 版 Torch 不會去載入 CUDA；CUDA 版必須先做完一次真實的小運算才會拿來轉錄。失敗、逾時或子程序崩潰都改回 CPU
+- 有通過短片測試的 NVENC 才用來壓影片，正式編碼失敗會改回 libx264
+- 選到的裝置寫在 `startup.log`，也顯示在視窗上方
 - Whisper 由目前這個 Python 執行 `whisper_cli.py`，不呼叫帶有絕對路徑的 `whisper.exe`
 - 設定在 `user-data\settings.json`，錯誤紀錄在 `user-data\logs\`
 - 啟動前先檢查 Tk，失敗會打開記事本；Python 例外會跳出錯誤視窗並寫入 `startup.log`
@@ -49,8 +52,10 @@ pwsh ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable
 
 結果：
 
-- `dist/YMB-P-Cut-Portable/`：可直接執行的資料夾
-- `dist/YMB-P-Cut-Portable-windows-x64.zip`：要交給使用者的壓縮檔
+- `dist/YMB-P-Cut-Portable/` 與 `dist/YMB-P-Cut-Portable-windows-x64.zip`：CPU 版，乾淨的 Windows runner 會啟動它並確認沒有 CUDA
+- 加上 `-Variant gpu` 得到 `YMB-P-Cut-Portable-windows-x64-gpu.zip`。同一個沒有顯示卡的 runner 會再跑一次，確認 CUDA 版 Torch 仍能啟動並自動改用 CPU
+
+不把 CUDA 放進預設 zip：那個 wheel 約 2.6 GB，多數沒有 NVIDIA 的電腦不需要下載，也少一次載入 CUDA 程式庫的機會。有顯示卡的電腦改拿 GPU zip，程式自己決定用不用。
 
 ## 從原始碼安裝（僅供開發）
 

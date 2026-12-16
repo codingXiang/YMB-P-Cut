@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import app_paths
+import device_policy
 import workflow_status
 import transcript_tools
 
@@ -155,6 +156,30 @@ def _prefix_interpreter(command: list[str]) -> list[str]:
     if command and Path(command[0]).name == "whisper_cli.py":
         return [sys.executable, *command]
     return command
+
+
+def _command_uses_cuda(command: list[str]) -> bool:
+    return "--device" in command and command[command.index("--device") + 1] == "cuda"
+
+
+def _rewrite_whisper_cpu(command: list[str]) -> list[str]:
+    rewritten = list(command)
+    if "--device" in rewritten:
+        rewritten[rewritten.index("--device") + 1] = "cpu"
+    if "--fp16" in rewritten:
+        rewritten[rewritten.index("--fp16") + 1] = "False"
+    return rewritten
+
+
+def _run_whisper(command: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run Whisper, and repeat on CPU when CUDA fails the actual transcription."""
+    result = subprocess.run(command, capture_output=True, text=True, env=env)
+    detail = (result.stderr or result.stdout or "")
+    if result.returncode == 0 or not _command_uses_cuda(command) or not device_policy.looks_like_device_failure(detail):
+        return result
+    device_policy.note_runtime_fallback("whisper", detail)
+    print("CUDA 轉錄失敗，改用 CPU 再試一次。")
+    return subprocess.run(_rewrite_whisper_cpu(command), capture_output=True, text=True, env=env)
 
 
 def init_product(root: Path) -> None:
@@ -479,14 +504,15 @@ def transcribe(root: Path, source_ids: list[str] | None = None, force: bool = Fa
                 else:
                     command = [
                         whisper, str(media), "--language", "Chinese", "--model", model_argument,
-                        "--model_dir", str(app_paths.models_dir()), "--device", "cpu",
-                        "--fp16", "False", "--output_format", "json", "--word_timestamps", "True",
+                        "--model_dir", str(app_paths.models_dir()),
+                        *device_policy.whisper_cli_args(),
+                        "--output_format", "json", "--word_timestamps", "True",
                         "--output_dir", temporary,
                     ]
                     if initial_prompt:command.extend(["--initial_prompt", initial_prompt])
                 command = _prefix_interpreter(command)
-                print(f"本機轉錄：{source['id']}")
-                result = subprocess.run(command, capture_output=True, text=True, env=child_environment)
+                print(f"本機轉錄：{source['id']}（{device_policy.summary()}）")
+                result = _run_whisper(command, child_environment)
                 if result.returncode != 0:
                     detail = (result.stderr or result.stdout).strip()[-1500:]
                     raise FactoryError(f"whisper 轉錄失敗：{detail}")
@@ -508,13 +534,14 @@ def transcribe(root: Path, source_ids: list[str] | None = None, force: bool = Fa
                         clip_timestamps = ",".join(str(value) for item in retranscribed for value in (item["start"], item["end"]))
                         fallback_command = [fallback, str(input_media), "--language", "Chinese", "--model",
                                             "small", "--model_dir",
-                                            str(app_paths.models_dir()), "--device", "cpu", "--fp16", "False",
+                                            str(app_paths.models_dir()),
+                                            *device_policy.whisper_cli_args(),
                                             "--output_format", "json", "--word_timestamps", "True", "--condition_on_previous_text", "False",
                                             "--hallucination_silence_threshold", "1.0", "--clip_timestamps", clip_timestamps,
                                             "--output_dir", temporary]
                         if initial_prompt:fallback_command.extend(["--initial_prompt", initial_prompt])
                         fallback_command = _prefix_interpreter(fallback_command)
-                        fallback_result = subprocess.run(fallback_command, capture_output=True, text=True, env=child_environment)
+                        fallback_result = _run_whisper(fallback_command, child_environment)
                         if fallback_result.returncode != 0:
                             raise FactoryError(f"small 重轉幻聽片段失敗：{(fallback_result.stderr or fallback_result.stdout)[-1200:]}")
                         fallback_path = Path(temporary) / f"{input_media.stem}.json"
@@ -1206,13 +1233,26 @@ def render(root: Path, selected_plan: str | None, progress: Any = None) -> Path:
                 command.extend([
                     "-filter_complex", ";".join(filters),
                     "-map", "[vout]", "-map", audio_map,
-                    "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "20",
-                    "-pix_fmt", "yuv420p", "-r", "30",
-                    "-c:a", "aac", "-ar", str(OUTPUT_SAMPLE_RATE), "-ac", "2", "-b:a", "192k", "-movflags", "+faststart",
-                    str(output_path),
                 ])
-                print(f"渲染：{version['video_id']}")
-                result = subprocess.run(command, capture_output=True, text=True)
+                encode_prefix = list(command)
+
+                def encode_with(codec_args: list[str]) -> subprocess.CompletedProcess[str]:
+                    encode_command = encode_prefix + codec_args + [
+                        "-pix_fmt", "yuv420p", "-r", "30",
+                        "-c:a", "aac", "-ar", str(OUTPUT_SAMPLE_RATE), "-ac", "2", "-b:a", "192k",
+                        "-movflags", "+faststart", str(output_path),
+                    ]
+                    return subprocess.run(encode_command, capture_output=True, text=True)
+
+                print(f"渲染：{version['video_id']}（{device_policy.summary()}）")
+                result = encode_with(device_policy.video_codec_args())
+                encode_detail = (result.stderr or result.stdout or "")
+                if (result.returncode != 0 and device_policy.choice().get("encoder") == "h264_nvenc"
+                        and device_policy.looks_like_device_failure(encode_detail)):
+                    device_policy.note_runtime_fallback("encoder", encode_detail)
+                    print("NVENC 編碼失敗，改用 CPU 再渲染一次。")
+                    output_path.unlink(missing_ok=True)
+                    result = encode_with(device_policy.video_codec_args())
             if result.returncode != 0:
                 output_path.unlink(missing_ok=True)
                 detail = (result.stderr or result.stdout).strip()[-1800:]

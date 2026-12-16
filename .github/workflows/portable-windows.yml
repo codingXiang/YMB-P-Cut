@@ -60,3 +60,41 @@ jobs:
           path: dist/YMB-P-Cut-Portable-windows-x64.zip
           if-no-files-found: error
           retention-days: 14
+
+  portable-windows-gpu:
+    name: Portable Windows GPU build
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build the CUDA portable folder
+        shell: pwsh
+        run: ./packaging/build_portable_windows.ps1 -Output dist/YMB-P-Cut-Portable-GPU -Variant gpu
+      - name: Prove the CUDA build falls back on a machine without a GPU
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $destination = "C:\ymb-portable-smoke-gpu"
+          if (Test-Path $destination) { Remove-Item -Recurse -Force $destination }
+          Copy-Item -Recurse dist\YMB-P-Cut-Portable-GPU $destination
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PYTHONNOUSERSITE = "1"
+          $env:YMB_PCUT_PORTABLE = "1"
+          $env:YMB_PCUT_REQUIRE_TORCH = "1"
+          $env:YMB_PCUT_EXPECT_CUDA_BUILD = "1"
+          Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
+          Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          & "$destination\python\python.exe" "$destination\portable_smoke.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$destination\python\python.exe" "$destination\windows_launcher.py" --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload GPU portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: YMB-P-Cut-Portable-windows-x64-gpu
+          path: dist/YMB-P-Cut-Portable-windows-x64-gpu.zip
+          if-no-files-found: error
+          retention-days: 14

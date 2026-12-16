@@ -1,7 +1,9 @@
 # Build a folder that can be unzipped on a clean Windows PC and launched
 # without installing Python, FFmpeg, or the Visual C++ redistributable.
 param(
-    [string]$Output = "dist\YMB-P-Cut-Portable"
+    [string]$Output = "dist\YMB-P-Cut-Portable",
+    [ValidateSet("cpu", "gpu")]
+    [string]$Variant = "cpu"
 )
 
 $ErrorActionPreference = "Stop"
@@ -62,13 +64,19 @@ foreach ($Dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "ms
     }
 }
 
-Write-Host "Installing pinned packages into the portable Python"
+$RequirementsName = if ($Variant -eq "gpu") { "requirements-windows-gpu.lock.txt" } else { "requirements-windows.lock.txt" }
+Write-Host "Installing pinned $Variant packages from $RequirementsName"
 & $PythonExe -m pip install --upgrade pip
 if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed" }
-& $PythonExe -m pip install -r (Join-Path $Root "requirements-windows.lock.txt")
+& $PythonExe -m pip install -r (Join-Path $Root $RequirementsName)
 if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed" }
-& $PythonExe -c "import torch; assert torch.version.cuda is None, torch.version.cuda; print(torch.__version__)"
-if ($LASTEXITCODE -ne 0) { throw "Torch is not the CPU build." }
+if ($Variant -eq "gpu") {
+    & $PythonExe -c "import torch; assert torch.version.cuda, 'expected the CUDA wheel'; print(torch.__version__, torch.version.cuda)"
+    if ($LASTEXITCODE -ne 0) { throw "Torch is not the CUDA build." }
+} else {
+    & $PythonExe -c "import torch; assert torch.version.cuda is None, torch.version.cuda; print(torch.__version__)"
+    if ($LASTEXITCODE -ne 0) { throw "Torch is not the CPU build." }
+}
 
 $DllName = Get-ChildItem -Path $PythonDest -Filter "python3*.dll" |
     Where-Object { $_.Name -match '^python3\d+\.dll$' } |
@@ -78,10 +86,13 @@ $Pth = Join-Path $PythonDest ($DllName.BaseName + "._pth")
 @(
     ($DllName.BaseName + ".zip"),
     ".",
+    "DLLs",
     "Lib",
     "Lib\site-packages",
     "import site"
 ) | Set-Content -LiteralPath $Pth -Encoding ascii
+& $PythonExe -c "import socket, tkinter, torch; print('runtime-ok', torch.__version__)"
+if ($LASTEXITCODE -ne 0) { throw "Portable Python cannot import socket, Tk, or torch after python._pth was written." }
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "sitecustomize.py") -Destination (Join-Path $PythonDest "Lib\site-packages\sitecustomize.py") -Force
 
@@ -141,12 +152,14 @@ try { $Git = (& git -C $Root rev-parse --short HEAD).Trim() } catch {}
     "YMB P-Cut portable Windows build",
     "git=$Git",
     "python=$Version",
+    "variant=$Variant",
     "torch=$TorchVersion",
     "ffmpeg=2026-12-14-git-60a52807d7-essentials",
     "built=$([DateTimeOffset]::Now.ToString('o'))"
 ) | Set-Content -LiteralPath (Join-Path $Output "VERSION.txt") -Encoding utf8
 
-$Zip = Join-Path (Split-Path -Parent $Output) "YMB-P-Cut-Portable-windows-x64.zip"
+$ZipLeaf = if ($Variant -eq "gpu") { "YMB-P-Cut-Portable-windows-x64-gpu.zip" } else { "YMB-P-Cut-Portable-windows-x64.zip" }
+$Zip = Join-Path (Split-Path -Parent $Output) $ZipLeaf
 if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force }
 $parent = Split-Path -Parent $Output
 $leaf = Split-Path -Leaf $Output

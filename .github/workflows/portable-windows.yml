@@ -21,6 +21,7 @@ concurrency:
 jobs:
   find-prior-build:
     name: Find windows-pc build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 200
     permissions:
@@ -39,7 +40,15 @@ jobs:
   unit-tests:
     name: Unit tests
     needs: find-prior-build
-    if: needs.find-prior-build.outputs.reuse != 'true'
+    if: |
+      always() &&
+      (
+        github.event_name == 'pull_request' ||
+        (
+          needs.find-prior-build.result == 'success' &&
+          needs.find-prior-build.outputs.reuse != 'true'
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -54,7 +63,10 @@ jobs:
   portable-windows:
     name: Portable Windows build
     needs: find-prior-build
-    if: needs.find-prior-build.outputs.reuse != 'true'
+    if: |
+      github.event_name != 'pull_request' &&
+      needs.find-prior-build.result == 'success' &&
+      needs.find-prior-build.outputs.reuse != 'true'
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
@@ -99,7 +111,10 @@ jobs:
   portable-windows-gpu:
     name: Portable Windows GPU build
     needs: find-prior-build
-    if: needs.find-prior-build.outputs.reuse != 'true'
+    if: |
+      github.event_name != 'pull_request' &&
+      needs.find-prior-build.result == 'success' &&
+      needs.find-prior-build.outputs.reuse != 'true'
     runs-on: windows-latest
     timeout-minutes: 180
     steps:

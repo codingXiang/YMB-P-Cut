@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -169,6 +170,12 @@ class DevicePolicyTests(unittest.TestCase):
         dialog = text.index("stopped during startup")
         self.assertLess(ready_check, dialog)
         self.assertIn("gui.ready", text)
+        declared: set[str] = set()
+        for group in re.findall(r"(?m)^\s*Dim\s+(.+)$", text):
+            declared.update(name.strip() for name in group.split(","))
+        assigned = set(re.findall(r"(?m)^\s*(?:Set\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=", text))
+        self.assertIn("readyFlag", declared)
+        self.assertEqual(assigned - declared, set())
 
     def test_live_probe_does_not_raise_without_a_gpu(self) -> None:
         selected = device_policy.probe()

@@ -82,6 +82,8 @@ class ReleaseAssetTests(unittest.TestCase):
         self.assertNotIn("windows-latest", release)
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", release)
         self.assertIn("下載並組合GPU版.bat", release)
+        self.assertEqual(text.count("cscript.exe //nologo"), 2)
+        self.assertIn("YMB_PCUT_VBS_CHECK", text)
         self.assertFalse((ROOT / "packaging" / "publish_ghcr.sh").exists())
         for name in ("免安裝版說明.md", "README-WINDOWS.md", "README.md"):
             doc = (ROOT / name).read_text(encoding="utf-8")

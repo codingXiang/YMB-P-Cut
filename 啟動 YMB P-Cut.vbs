@@ -1,6 +1,6 @@
 Option Explicit
 
-Dim fso, shell, root, logDir, pythonExe, pythonw, command, exitCode, systemRoot
+Dim fso, shell, root, logDir, pythonExe, pythonw, exitCode, systemRoot, readyFlag
 
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set shell = CreateObject("Wscript.Shell")
@@ -42,6 +42,15 @@ End If
 
 readyFlag = logDir & "\gui.ready"
 If fso.FileExists(readyFlag) Then fso.DeleteFile readyFlag, True
+If env("YMB_PCUT_VBS_CHECK") = "1" Then
+  exitCode = shell.Run("""" & pythonExe & """ """ & root & "\windows_launcher.py"" --vbs-check", 0, True)
+  If exitCode <> 0 Or Not fso.FileExists(readyFlag) Then
+    WScript.Echo "vbs-check failed exit=" & exitCode
+    WScript.Quit 1
+  End If
+  WScript.Echo "vbs-check-ok"
+  WScript.Quit 0
+End If
 exitCode = shell.Run("""" & pythonw & """ """ & root & "\windows_launcher.py""", 0, True)
 ' pythonw exits nonzero when the window is killed after a normal start.
 ' Only a missing ready flag means the window never came up.

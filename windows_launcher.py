@@ -185,6 +185,10 @@ def main(argv: list[str] | None = None) -> int:
     clear_gui_ready()
     args = list(sys.argv[1:] if argv is None else argv)
     try:
+        if "--vbs-check" in args:
+            mark_gui_ready()
+            print("vbs-check-ready")
+            return 0
         if "--smoke" in args:
             return smoke()
         import gui
@@ -192,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         _append(f"[{_timestamp()}] 視窗已關閉 code={code}")
         return code
     except Exception as exc:
-        if "--smoke" in args:
+        if "--smoke" in args or "--vbs-check" in args:
             path = record_exception(type(exc), exc, exc.__traceback__, "煙霧測試失敗")
             print(f"gui-smoke-fail {exc}\nlog={path}", file=sys.stderr)
             return 1

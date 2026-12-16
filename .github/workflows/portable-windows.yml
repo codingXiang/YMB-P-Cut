@@ -58,6 +58,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$destination\python\python.exe" "$destination\windows_launcher.py" --smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:YMB_PCUT_VBS_CHECK = "1"
+          & cscript.exe //nologo (Join-Path $destination "啟動 YMB P-Cut.vbs")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload portable zip
         uses: actions/upload-artifact@v4
         with:
@@ -98,6 +101,9 @@ jobs:
           & "$destination\python\python.exe" "$destination\portable_smoke.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$destination\python\python.exe" "$destination\windows_launcher.py" --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:YMB_PCUT_VBS_CHECK = "1"
+          & cscript.exe //nologo (Join-Path $destination "啟動 YMB P-Cut.vbs")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload GPU portable zip
         uses: actions/upload-artifact@v4

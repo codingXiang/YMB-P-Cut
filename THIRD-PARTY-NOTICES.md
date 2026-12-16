@@ -33,4 +33,4 @@ Whisper `small` 模型權重會在建置時下載到 `models\small.pt`，只供�
 - **程式碼簽章與 SmartScreen**：目前沒有憑證，無法簽章。從瀏覽器下載的 zip 可能被 SmartScreen 或防毒軟體攔截。
 - **FFmpeg GPL**：見上文。若不能接受 GPL 元件，需要改接別的、含 libass 的 FFmpeg 組建或自行編譯。
 - **舊顯示卡**：GPU zip 不含 Maxwell、Pascal、Volta。那些電腦用 CPU zip。
-- **自動發 GitHub Release**：工作流程會上傳 Actions artifact，不會自動建立 Release。
+- **自動發布**：推上 `windows-pc` 或 `v*` tag 時，工作流程把兩個 zip 推到 GHCR，並在 `v*` tag 建立 GitHub Release。pull request 不會發布。Actions artifact 仍會上傳，保留 14 天。

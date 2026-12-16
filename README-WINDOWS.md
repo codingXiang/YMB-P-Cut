@@ -39,10 +39,31 @@ Word 說明書仍在：[下載 YMB P-Cut Windows 版安裝與使用說明書（W
 
 工作流程：`.github/workflows/portable-windows.yml`。
 
-- 對 pull request、對 `windows-pc` 的 push，以及手動的 workflow_dispatch 都會跑。
+- 對 pull request、對 `windows-pc` 的 push、對 `v*` tag，以及手動的 workflow_dispatch 都會建置並上傳 Actions artifact，保留 14 天。
 - `windows-latest` 會執行 `packaging/build_portable_windows.ps1`。
 - 建置完成後，把資料夾複製到 `C:\ymb-portable-smoke`，PATH 只留 `System32`，再跑渲染煙霧測試與視窗啟動測試。
-- 通過後上傳 artifact，保留 14 天。
+- 只有推上 `windows-pc` 或 `v*` tag 時，才把兩個 zip 推到 GHCR。pull request 不會推套件，也不會發 Release。
+- 推上 `v*` tag 時另外建立 GitHub Release，附上 SHA256。NVIDIA zip 若達到 2 GiB，會分成 1.9 GB 的 `.001`、`.002`……，並附上 `rejoin-gpu-zip.bat`（`copy /b`）與 `rejoin-gpu-zip.ps1`。
+
+## 用 ORAS 下載
+
+安裝 [ORAS](https://oras.land/docs/installation)。CPU 與 NVIDIA 版是兩個套件。`windows-pc` 分支最新的成功建置標成 `windows-pc` 和 `latest`；某個版本 tag 則用那個 tag（例如 `v1.2.3`）。七碼 git sha 是不會改動的標籤。
+
+```powershell
+oras login ghcr.io
+oras pull ghcr.io/codingxiang/ymb-p-cut-portable-cpu:windows-pc
+oras pull ghcr.io/codingxiang/ymb-p-cut-portable-gpu:windows-pc
+```
+
+套件若是公開的，可略過 `oras login`。若拉取被拒絕，用具有 `read:packages` 的 GitHub token 登入。GHCR 單層上限是 10 GB。若整包被登錄拒絕，同一個 tag 會改放 `.001` 分段和重組腳本，接回方式與 Release 相同。
+
+從 Release 下載 NVIDIA 分段時，把 `YMB-P-Cut-Portable-windows-x64-gpu.zip.*`、兩個重組腳本和 `SHA256SUMS.txt` 放在同一資料夾，再執行 `rejoin-gpu-zip.bat` 或：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\rejoin-gpu-zip.ps1
+```
+
+PowerShell 腳本會核對接回後的 SHA256。然後完整解壓縮，雙擊 **啟動 YMB P-Cut.vbs**。
 
 在已安裝 Python 3.11（含 Tk）的 Windows 上也可以自己建：
 

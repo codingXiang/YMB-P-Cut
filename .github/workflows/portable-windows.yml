@@ -6,6 +6,8 @@ on:
   push:
     branches:
       - windows-pc
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -104,3 +106,117 @@ jobs:
           path: dist/YMB-P-Cut-Portable-windows-x64-gpu.zip
           if-no-files-found: error
           retention-days: 14
+
+  publish-packages:
+    name: Publish to GitHub Packages
+    needs: [portable-windows, portable-windows-gpu]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/windows-pc' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Install ORAS
+        run: |
+          set -euo pipefail
+          version=1.2.3
+          curl -fsSL -o oras.tgz "https://github.com/oras-project/oras/releases/download/v${version}/oras_${version}_linux_amd64.tar.gz"
+          tar -xzf oras.tgz oras
+          sudo mv oras /usr/local/bin/oras
+          oras version
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Push CPU and GPU zips
+        env:
+          GH_SHA: ${{ github.sha }}
+          GH_REF: ${{ github.ref }}
+          GH_REF_NAME: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+        run: bash packaging/publish_ghcr.sh
+      - name: Link package visibility to the repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for name in ymb-p-cut-portable-cpu ymb-p-cut-portable-gpu; do
+            echo "Visibility for ${name}:"
+            gh api --method PATCH "/user/packages/container/${name}" -f visibility=public || true
+          done
+
+  github-release:
+    name: GitHub Release
+    needs: [portable-windows, portable-windows-gpu]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Stage release assets and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cpu = "dist\YMB-P-Cut-Portable-windows-x64\YMB-P-Cut-Portable-windows-x64.zip"
+          $gpu = "dist\YMB-P-Cut-Portable-windows-x64-gpu\YMB-P-Cut-Portable-windows-x64-gpu.zip"
+          python packaging/prepare_release_assets.py --cpu $cpu --gpu $gpu --out release --version $env:GITHUB_REF_NAME
+      - name: Prove the rejoined GPU zip matches its SHA256
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $gpu = "YMB-P-Cut-Portable-windows-x64-gpu.zip"
+          $part = Join-Path "release" "$gpu.001"
+          if (-not (Test-Path -LiteralPath $part)) {
+            Write-Host "GPU zip is under 2 GiB; release attaches the whole file."
+            exit 0
+          }
+          $expected = $null
+          foreach ($line in Get-Content -LiteralPath "release\SHA256SUMS.txt") {
+            if ($line -match '^([0-9a-fA-F]{64})\s+(.+)$' -and $Matches[2].Trim() -eq $gpu) {
+              $expected = $Matches[1].ToLower()
+            }
+          }
+          if (-not $expected) { throw "SHA256SUMS.txt has no entry for $gpu" }
+          Push-Location release
+          try {
+            cmd.exe /c "rejoin-gpu-zip.bat"
+            if ($LASTEXITCODE -ne 0) { throw "rejoin-gpu-zip.bat exited $LASTEXITCODE" }
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $gpu).Hash.ToLower()
+            if ($hash -ne $expected) { throw "copy /b hash $hash != $expected" }
+            Write-Host "copy /b SHA256 OK $hash"
+            Remove-Item -LiteralPath $gpu -Force
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\rejoin-gpu-zip.ps1
+            if ($LASTEXITCODE -ne 0) { throw "rejoin-gpu-zip.ps1 exited $LASTEXITCODE" }
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $gpu).Hash.ToLower()
+            if ($hash -ne $expected) { throw "PowerShell rejoin hash $hash != $expected" }
+            Write-Host "PowerShell SHA256 OK $hash"
+            Remove-Item -LiteralPath $gpu -Force
+          } finally {
+            Pop-Location
+          }
+      - name: Create the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          $files = @(Get-ChildItem -File release | ForEach-Object { $_.FullName })
+          $ghArgs = @("release", "create", $tag, "--title", "YMB P-Cut $tag", "--notes-file", "release\RELEASE-NOTES.md")
+          if ($tag -match '-') { $ghArgs += "--prerelease" }
+          $ghArgs += $files
+          gh @ghArgs
